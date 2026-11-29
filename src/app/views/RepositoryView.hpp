@@ -14,6 +14,9 @@
 #include "src/engine/input/Event.hpp"
 #include "src/engine/navigation/NavigationStack.hpp"
 
+// Vistas
+#include "src/app/views/CommitsView.hpp"
+
 using std::string;
 using std::vector;
 using std::uint64_t;
@@ -512,7 +515,7 @@ public:
 
         if (openCommits)
         {
-            // ns.push(CommitsView(repositoryVM.getRepository().id));
+            ns.push(CommitsView(repositoryVM.getRepository().id));
         }
 
         if (openPullRequests)
