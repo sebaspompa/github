@@ -1,40 +1,26 @@
 #pragma once
 
-// Session
-#include "src/app/services/SessionService.hpp"
+#include "src/app/repositories/Database.hpp"
+#include "src/db/EntityGenerator.hpp"
+#include "src/db/DatabaseExporter.hpp"
 
 // Engine
 #include "src/engine/rendering/Canvas.hpp"
 #include "src/engine/input/InputSystem.hpp"
 #include "src/engine/navigation/NavigationStack.hpp"
-#include "src/app/AppContext.hpp"
+#include "src/engine/terminal/Terminal.hpp"
 
 // Views
-#include "src/app/views/MainView.hpp"
-#include "src/app/views/HomeView.hpp"
-#include "src/app/views/RepositoryView.hpp"
+#include "src/app/views/WelcomeView.hpp"
 
 struct App
 {
 private:
-    Terminal &terminal = AppContext::instance().terminal();
+    Terminal terminal;
     Canvas canvas = Canvas(terminal.getSize());
     InputSystem is;
 
-    NavigationStack ns = NavigationStack(MainView());
-
-    // Cambia el flujo visual de la aplicacion en base al estado de la sesión.
-    void onSessionStateChanged(bool isActive)
-    {
-        if (isActive)
-        {
-            ns = NavigationStack(HomeView{});
-        }
-        else
-        {
-            ns = NavigationStack(MainView());
-        }
-    }
+    NavigationStack ns = NavigationStack(WelcomeView());
 
     // Retorna una referencia a la vista actual en la pila.
     AnyView& currentView()
@@ -42,19 +28,22 @@ private:
         return ns.current();
     }
 
+    // Generador de datos aleatorios
+    void generateData()
+    {
+        EntityGenerator generator;
+
+        MockDatabase db = generator.generate();
+
+        DatabaseExporter::saveAll(db);
+    }
+
 public:
     App()
     {
-        // Permite observar los cambios de estado de la sesión(activo o inactivo).
-        SessionService::instance().init
-        (
-            [this](bool isActiveSession)
-            {
-                onSessionStateChanged(isActiveSession);
-            }
-        );
+        generateData();
 
-        SessionService::instance().create("0");
+        Database& db = Database::instance();
     }
 
     void run()
@@ -75,7 +64,6 @@ public:
 
             if (event.key == Key::Escape)
             {
-                // ns.pop();
                 return;
             }
 
