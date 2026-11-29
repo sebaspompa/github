@@ -19,6 +19,7 @@
 
 // Vistas
 #include "src/app/views/RepositoryView.hpp"
+#include "src/app/views/NewsView.hpp"
 
 using std::string;
 using std::vector;
@@ -44,6 +45,8 @@ private:
     Button dateSortButton;
 
     Button clearUserButton;
+
+    Button newsButton;
 
     vector<Link> repositoryLinks;
     vector<Link> userSuggestionLinks;
@@ -433,10 +436,13 @@ private:
         starsSortButton.updatePosition({x, 37});
         forksSortButton.updatePosition({x + 9, 37});
         dateSortButton.updatePosition({x + 18, 37});
+        newsButton.updatePosition({x + 27, 54});
 
         starsSortButton.render(canvas);
         forksSortButton.render(canvas);
         dateSortButton.render(canvas);
+
+        newsButton.render(canvas);
     }
 
     void updateButtonStyles()
@@ -535,6 +541,8 @@ public:
 
         clearUserButton = Button("X", {0, 0}, normal, hover);
 
+        newsButton = Button("News", {0, 0}, normal, hover);
+
         updateButtonStyles();
     }
 
@@ -574,6 +582,7 @@ public:
     void handle(const Event& event, NavigationStack& ns)
     {
         bool openRepository = false;
+        bool openNews = false;
         uint64_t repositoryToOpen = 0;
 
         bool selectUser = false;
@@ -684,6 +693,11 @@ public:
             clearUser = true;
         });
 
+        newsButton.onClick(event, [&openNews]()
+        {
+            openNews = true;
+        });
+
         // Selección de repositorios
         for (Link& repositoryLink : repositoryLinks)
         {
@@ -765,6 +779,12 @@ public:
         if (openRepository)
         {
             ns.push(RepositoryView(repositoryToOpen));
+            return;
+        }
+
+        if (openNews)
+        {
+            ns.push(NewsView());
             return;
         }
     }
