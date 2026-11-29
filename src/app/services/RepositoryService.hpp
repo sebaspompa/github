@@ -15,6 +15,7 @@
 #include "src/app/utils.hpp"
 #include "src/app/services/Git.hpp"
 #include "src/app/services/RecordFile.hpp"
+#include "src/data_structures/ABB.hpp"
 #include "src/app/AppContext.hpp"
 #include "src/app/models/Repository.hpp"
 #include "src/app/models/Entry.hpp"
@@ -116,11 +117,129 @@ private:
 
         return repository;
     }
+    static inline ABB<int, size_t> starIndex;
+    static inline vector<vector<string>> indexedRepositories;
+    static inline unsigned long indexedRevision = 0;
+    static inline bool starIndexLoaded = false;
+      static int starsOf(const vector<string> &record)
+    {
+        return static_cast<int>(toCount(record[5]));
+    }
 
+    static void rebuildStarIndex()
+    {
+        vector<vector<string>> records =
+            RecordFile::readIfExists("repositories.txt", 8, false);
+
+        starIndex.clear();
+
+        for (size_t i = 0; i < records.size(); ++i)
+        {
+            starIndex.insert(starsOf(records[i]), i);
+        }
+
+        indexedRepositories = std::move(records);
+        indexedRevision = RecordFile::revision();
+        starIndexLoaded = true;
+    }
+
+    static void ensureStarIndex()
+    {
+        if (!starIndexLoaded || indexedRevision != RecordFile::revision())
+        {
+            rebuildStarIndex();
+        }
+    }
+
+    static Repository changeStars(
+        const string &userId, const string &repositoryId, int delta)
+    {
+        ensureStarIndex();
+
+        size_t position = indexedRepositories.size();
+
+        for (size_t i = 0; i < indexedRepositories.size(); ++i)
+        {
+            if (indexedRepositories[i][0] == userId &&
+                indexedRepositories[i][1] == repositoryId)
+            {
+                position = i;
+                break;
+            }
+        }
+
+        if (position == indexedRepositories.size())
+        {
+            throw runtime_error(
+                "No se encontro el repositorio o no pertenece al usuario.");
+        }
+
+        const int oldStars = starsOf(indexedRepositories[position]);
+        int newStars = oldStars + delta;
+
+        if (newStars < 0)
+        {
+            newStars = 0;
+        }
+        else if (newStars > 1000000)
+        {
+            newStars = 1000000;
+        }
+
+        if (newStars == oldStars)
+        {
+            return repositoryFrom(indexedRepositories[position]);
+        }
+
+        // Primero se guarda. Si la escritura falla, el indice no cambia.
+        vector<vector<string>> updatedRecords = indexedRepositories;
+        updatedRecords[position][5] = std::to_string(newStars);
+        RecordFile::write("repositories.txt", updatedRecords);
+
+        starIndex.remove(oldStars, position);
+        starIndex.insert(newStars, position);
+        indexedRepositories = std::move(updatedRecords);
+        indexedRevision = RecordFile::revision();
+
+        return repositoryFrom(indexedRepositories[position]);
+    }
 public:
     RepositoryService(const string &userId, const string &repositoryId) : userId(userId), repositoryId(repositoryId), git(repositoryId) {}
 
     // Convierte "id;userId;fecha,id;userId;fecha" en un vector de Star o Fork
+    static vector<Repository> repositoriesByStars(const string &userId)
+    {
+        ensureStarIndex();
+
+        vector<Repository> ranking;
+
+        starIndex.forEachReverseOrder(
+            [&](const int &, const vector<size_t> &positions) -> bool
+            {
+                for (size_t position : positions)
+                {
+                    if (indexedRepositories[position][0] == userId)
+                    {
+                        ranking.push_back(
+                            repositoryFrom(indexedRepositories[position]));
+                    }
+                }
+
+                return true;
+            });
+
+        return ranking;
+    }
+
+    static Repository addStar(const string &userId, const string &repositoryId)
+    {
+        return changeStars(userId, repositoryId, 1);
+    }
+
+    static Repository removeStar(const string &userId, const string &repositoryId)
+    {
+        return changeStars(userId, repositoryId, -1);
+    }
     template <typename T>
     static vector<T> parseItems(const string &field)
     {

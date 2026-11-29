@@ -15,7 +15,7 @@ struct HomeViewModel
 private:
     string username;
     vector<Repository> repositories;
-
+    string statusMessage;
     bool loaded = false;
     unsigned long loadedRevision = 0;
 
@@ -38,7 +38,7 @@ private:
 
             try
             {
-                repositories = RepositoryService::repositoriesOf(userId);
+                repositories = RepositoryService::repositoriesByStars(userId);
             }
             catch (const std::exception&)
             {
@@ -61,6 +61,32 @@ private:
             load();
         }
     }
+    bool changeStars(const string &repositoryId, bool add)
+    {
+        try
+        {
+            const string userId = UserService::currentUserId();
+
+            if (add)
+            {
+                RepositoryService::addStar(userId, repositoryId);
+                statusMessage = "Estrella agregada.";
+            }
+            else
+            {
+                RepositoryService::removeStar(userId, repositoryId);
+                statusMessage = "Estrella retirada.";
+            }
+
+            load();
+            return true;
+        }
+        catch (const std::exception &error)
+        {
+            statusMessage = error.what();
+            return false;
+        }
+    }
 
 public:
     const string& getUsername()
@@ -74,7 +100,20 @@ public:
         refreshIfNeeded();
         return repositories;
     }
+    bool addStar(const string &repositoryId)
+    {
+        return changeStars(repositoryId, true);
+    }
 
+    bool removeStar(const string &repositoryId)
+    {
+        return changeStars(repositoryId, false);
+    }
+
+    const string &getStatusMessage() const
+    {
+        return statusMessage;
+    }
     // Cambia cada vez que los datos se recargan
     unsigned long getVersion()
     {

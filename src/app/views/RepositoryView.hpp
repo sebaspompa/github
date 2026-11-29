@@ -9,7 +9,7 @@
 
 #include "src/engine/core/Point.hpp"
 #include "src/engine/core/Rect.hpp"
-#include "src/engine/terminal/ansi.hpp"
+#include "src/engine/rendering/ansi.hpp"
 
 #include "src/app/viewmodels/RepositoryViewModel.hpp"
 

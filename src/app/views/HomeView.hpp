@@ -38,7 +38,7 @@ private:
 
     vector<Link> repositoryLinks;
     unsigned long linksVersion = 0;
-
+    string selectedRepositoryId;
     ANSI::Style frameStyle;
     ANSI::Style sidebarStyle;
     ANSI::Style logoStyle;
@@ -72,7 +72,44 @@ private:
         unsigned int repositoryX;
         unsigned int repositoryWidth;
     };
+     size_t selectedRepositoryIndex()
+    {
+        const vector<Repository> &repositories = homeVM.getRepositories();
 
+        for (size_t i = 0; i < repositories.size(); ++i)
+        {
+            if (repositories[i].id == selectedRepositoryId)
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    void selectRepositoryByOffset(int offset)
+    {
+        const vector<Repository> &repositories = homeVM.getRepositories();
+
+        if (repositories.empty())
+        {
+            selectedRepositoryId.clear();
+            return;
+        }
+
+        if (selectedRepositoryId.empty())
+        {
+            selectedRepositoryId = repositories.front().id;
+            return;
+        }
+
+        const size_t current = selectedRepositoryIndex();
+        const size_t next = offset > 0
+            ? (current + 1) % repositories.size()
+            : (current + repositories.size() - 1) % repositories.size();
+
+        selectedRepositoryId = repositories[next].id;
+    }
     Layout getLayout(const Canvas& canvas) const
     {
         const Size size = canvas.getSize();
@@ -345,7 +382,29 @@ private:
         {
             repositoryLinks.emplace_back(repository.name, repository.id);
         }
+        if (repositories.empty())
+        {
+            selectedRepositoryId.clear();
+        }
+        else
+        {
+            bool selectionExists = false;
 
+            for (const Repository &repository : repositories)
+            {
+                if (repository.id == selectedRepositoryId)
+                {
+                    selectionExists = true;
+                    break;
+                }
+            }
+
+            // Conserva el ID seleccionado aunque el ranking cambie de orden.
+            if (!selectionExists)
+            {
+                selectedRepositoryId = repositories.front().id;
+            }
+        }
         linksVersion = homeVM.getVersion();
     }
 
@@ -356,7 +415,7 @@ private:
             return;
         }
 
-        canvas.drawUTF8("REPOSITORIOS", { layout.contentX, layout.repositoriesY }, accentStyle);
+        canvas.drawUTF8("REPOSITORIOS POR ESTRELLAS", { layout.contentX, layout.repositoriesY }, accentStyle);
 
         const vector<Repository>& repositories = homeVM.getRepositories();
 
@@ -379,6 +438,7 @@ private:
 
         for (unsigned int i = 0; i < repositories.size() && i < repositoryLinks.size(); i++)
         {
+            const bool isSelected = repositories[i].id == selectedRepositoryId;
             drawRepository(canvas, repositories[i], y, layout, repositoryLinks[i]);
 
             y += 8;
@@ -389,7 +449,22 @@ private:
             }
         }
     }
+    void drawRatingStatus(Canvas &canvas, const Layout &layout) const
+    {
+        if (layout.contentWidth == 0 || layout.statusY >= layout.footerY)
+        {
+            return;
+        }
 
+        const string message = homeVM.getStatusMessage().empty()
+            ? "Up/Down: seleccionar  |  +/-: estrellas  |  Enter: abrir"
+            : homeVM.getStatusMessage();
+
+        canvas.drawUTF8(
+            message,
+            {layout.contentX, layout.statusY},
+            homeVM.getStatusMessage().empty() ? mutedStyle : statusStyle);
+    }
 public:
     HomeView()
     {
@@ -442,6 +517,7 @@ public:
         drawSidebar(canvas, layout);
         drawHeader(canvas, layout);
         drawRepositories(canvas, layout);
+        drawRatingStatus(canvas, layout);
     }
 
     void handle(const Event& event, NavigationStack& ns)
@@ -453,7 +529,36 @@ public:
         bool logout = false;
         bool openRepository = false;
         string repositoryToOpen;
+        if (event.type == EventType::Key)
+        {
+            if (event.key == Key::Up || event.key == Key::Down)
+            {
+                selectRepositoryByOffset(event.key == Key::Down ? 1 : -1);
+                return;
+            }
 
+            if ((event.key == '+' || event.key == '-') &&
+                !selectedRepositoryId.empty())
+            {
+                if (event.key == '+')
+                {
+                    homeVM.addStar(selectedRepositoryId);
+                }
+                else
+                {
+                    homeVM.removeStar(selectedRepositoryId);
+                }
+
+                return;
+            }
+
+            if ((event.key == Key::CR || event.key == Key::LF) &&
+                !selectedRepositoryId.empty())
+            {
+                ns.push(RepositoryView(selectedRepositoryId));
+                return;
+            }
+        }
         profileButton.onClick(event, [&goProfile]() { goProfile = true; });
         createRepositoryButton.onClick(event, [&goCreateRepository]() { goCreateRepository = true; });
         logoutButton.onClick(event, [&logout]() { logout = true; });
