@@ -246,22 +246,18 @@ public:
     {
         if (selectedUser)
         {
-            searchResults = repositoryRepository.findByUserId(selectedUser->id);
-
             if (!searchQuery.empty())
             {
                 const vector<RepositoryEntity> matchingRepositories = repositoryRepository.search(searchQuery);
 
-                searchResults.erase(
-                    std::remove_if(searchResults.begin(), searchResults.end(), [&matchingRepositories](const RepositoryEntity& repository)
-                    {
-                        return std::none_of(matchingRepositories.begin(), matchingRepositories.end(), [&repository](const RepositoryEntity& match)
-                        {
-                            return match.id == repository.id;
-                        });
-                    }),
-                    searchResults.end()
-                );
+                for (const auto &r : matchingRepositories)
+                {
+                    if (r.userId == selectedUser->id) { searchResults.push_back(r); }
+                }
+            }
+            else
+            {
+                searchResults = repositoryRepository.findByUserId(selectedUser->id);
             }
         }
         else
