@@ -5,9 +5,13 @@
 #include <vector>
 #include <functional>
 #include <cstdint>
+#include <algorithm>
+#include <cctype>
+#include <sstream>
 
 #include "src/app/repositories/FileStorage.hpp"
 #include "src/data_structures/Dictionary.hpp"
+#include "src/data_structures/AVLTree.hpp"
 #include "src/app/repositories/TextTokenizer.hpp"
 
 using std::function;
@@ -55,7 +59,24 @@ private:
     // Mapea: palabra clave -> [repositoryId]
     Dictionary<string, vector<uint64_t>> wordToRepoIds;
 
+    AVLTree<std::pair<string, uint64_t>, uint64_t> repositoriesByName;
+
 private:
+    static string lowerText(string text)
+    {
+        for (char &c : text)
+        {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+
+        return text;
+    }
+
+    void indexRepositoryName(const RepositoryEntity &repository)
+    {
+        repositoriesByName.insert({lowerText(repository.name), repository.id}, repository.id);
+    }
+
     void indexUserRepository(uint64_t userId, uint64_t repoId)
     {
         if (userToRepoIds.contains(userId))
@@ -106,6 +127,8 @@ private:
             indexUserRepository(repository.userId, repository.id);
 
             indexRepositoryKeywords(repository);
+
+            indexRepositoryName(repository);
         });
     }
 
@@ -147,6 +170,7 @@ public:
         repositoriesById.add(repository.id, repository);
         indexUserRepository(repository.userId, repository.id);
         indexRepositoryKeywords(repository);
+        indexRepositoryName(repository);
 
         return true;
     }
@@ -184,34 +208,83 @@ public:
         return repositoriesById.count();
     }
 
-    vector<RepositoryEntity> search(const string &query) const
+    vector<RepositoryEntity> findByNamePrefix(const string &prefix) const
     {
         vector<RepositoryEntity> result;
-        unordered_set<uint64_t> matchedIds;
+        const string wanted = lowerText(prefix);
 
-        vector<string> keywords = TextTokenizer::extractKeywords(query);
+        repositoriesByName.forEachInRange(
+            [&wanted](const std::pair<string, uint64_t> &key)
+            {
+                const int order = key.first.compare(0, wanted.size(), wanted);
+                return order < 0 ? -1 : (order > 0 ? 1 : 0);
+            },
+            [this, &result](const std::pair<string, uint64_t> &, uint64_t id)
+            {
+                if (auto repository = repositoriesById.get(id))
+                {
+                    result.push_back(*repository);
+                }
+            });
 
-        for (const string &word : keywords)
+        return result;
+    }
+
+    vector<RepositoryEntity> search(const string &query) const
+    {
+        stringstream stream(lowerText(query));
+        vector<string> terms;
+        string term;
+        string fullQuery;
+
+        while (stream >> term)
         {
-            auto repoIds = wordToRepoIds.get(word);
+            fullQuery += (fullQuery.empty() ? "" : " ") + term;
+            terms.push_back(term);
+        }
 
-            if (!repoIds)
+        if (terms.empty())
+        {
+            return {};
+        }
+
+        vector<RepositoryEntity> result = findByNamePrefix(fullQuery);
+
+        vector<RepositoryEntity> groups[2];
+
+        for (const auto &entry : repositoriesById)
+        {
+            const string name = lowerText(entry.value.name);
+
+            if (name.starts_with(fullQuery))
             {
                 continue;
             }
 
-            for (uint64_t repoId : *repoIds)
-            {
-                if (matchedIds.insert(repoId).second)
-                {
-                    auto repo = repositoriesById.get(repoId);
+            const string text = name + " " + lowerText(entry.value.about);
 
-                    if (repo)
-                    {
-                        result.push_back(*repo);
-                    }
-                }
+            bool matches = true;
+            bool inName = true;
+
+            for (const string &word : terms)
+            {
+                matches = matches && text.find(word) != string::npos;
+                inName = inName && name.find(word) != string::npos;
             }
+
+            if (matches)
+            {
+                groups[inName ? 0 : 1].push_back(entry.value);
+            }
+        }
+
+        for (auto &group : groups)
+        {
+            std::sort(group.begin(), group.end(),
+                      [](const RepositoryEntity &a, const RepositoryEntity &b)
+                      { return a.id < b.id; });
+
+            result.insert(result.end(), group.begin(), group.end());
         }
 
         return result;
