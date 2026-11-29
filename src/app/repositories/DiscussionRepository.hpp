@@ -3,23 +3,15 @@
 #include <string>
 #include <optional>
 #include <vector>
-#include <functional>
 #include <cstdint>
 
 #include "src/app/repositories/FileStorage.hpp"
 #include "src/data_structures/Dictionary.hpp"
+#include "src/app/models/Date.hpp"
 
-using std::function;
 using std::optional;
 using std::string;
 using std::vector;
-
-struct Date
-{
-    int day;
-    int month;
-    int year;
-};
 
 struct DiscussionEntity
 {
@@ -30,7 +22,7 @@ struct DiscussionEntity
     Date publishDate;
 };
 
-// schema: REPOSITORY_ID - ID - CONTENT - USER_ID - DD - MM - YYYY
+// schema: REPOSITORY_ID - ID - CONTENT - AUTHOR_ID - DD - MM - YYYY
 struct DiscussionRepository
 {
 private:
@@ -70,7 +62,7 @@ private:
     void load()
     {
         FileStorage::forEach(filePath, FIELD_COUNT, DELIMITER, [this](const auto &row)
-                             {
+        {
             DiscussionEntity discussion;
 
             discussion.repositoryId = static_cast<uint64_t>(std::stoull(row[REPOSITORY_ID_INDEX]));
@@ -83,58 +75,14 @@ private:
 
             discussionsById.add(discussion.id, discussion);
 
-            indexRepositoryDiscussion(discussion.repositoryId, discussion.id); });
-    }
-
-    void persist(const DiscussionEntity &discussion) const
-    {
-        const string id = std::to_string(discussion.id);
-
-        FileStorage::upsert(filePath, FIELD_COUNT, DELIMITER,
-                            {std::to_string(discussion.repositoryId),
-                             id,
-                             discussion.content,
-                             std::to_string(discussion.authorId),
-                             std::to_string(discussion.publishDate.day),
-                             std::to_string(discussion.publishDate.month),
-                             std::to_string(discussion.publishDate.year)},
-                            [&id](const auto &row) -> bool
-                            {
-                                return id == row[ID_INDEX];
-                            });
+            indexRepositoryDiscussion(discussion.repositoryId, discussion.id);
+        });
     }
 
 public:
     DiscussionRepository(const string &filePath) : filePath(filePath)
     {
         load();
-    }
-
-    bool create(const DiscussionEntity &discussion)
-    {
-        if (discussionsById.contains(discussion.id))
-        {
-            return false;
-        }
-
-        persist(discussion);
-        discussionsById.add(discussion.id, discussion);
-        indexRepositoryDiscussion(discussion.repositoryId, discussion.id);
-
-        return true;
-    }
-
-    bool update(const DiscussionEntity &discussion)
-    {
-        if (!discussionsById.contains(discussion.id))
-        {
-            return false;
-        }
-
-        persist(discussion);
-        discussionsById.add(discussion.id, discussion);
-
-        return true;
     }
 
     optional<DiscussionEntity> findById(uint64_t id) const
@@ -168,13 +116,5 @@ public:
     size_t count() const
     {
         return discussionsById.count();
-    }
-
-    void visitAll(function<void(const DiscussionEntity &)> onEachVisit) const
-    {
-        for (const auto &entry : discussionsById)
-        {
-            onEachVisit(entry.value);
-        }
     }
 };

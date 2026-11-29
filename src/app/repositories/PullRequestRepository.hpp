@@ -3,16 +3,22 @@
 #include <string>
 #include <optional>
 #include <vector>
-#include <functional>
 #include <cstdint>
 
 #include "src/app/repositories/FileStorage.hpp"
 #include "src/data_structures/Dictionary.hpp"
+#include "src/app/models/Date.hpp"
 
-using std::function;
 using std::optional;
 using std::string;
 using std::vector;
+
+enum class PullRequestState
+{
+    Open,
+    Closed,
+    Merged
+};
 
 struct PullRequestEntity
 {
@@ -20,28 +26,36 @@ struct PullRequestEntity
     uint64_t id;
     string title;
     string description;
+    uint64_t authorId;
     uint64_t targetBranchId;
     uint64_t sourceBranchId;
     string mergedCommitId;
     int priority;
+    PullRequestState state;
+    Date publishDate;
 };
 
-// schema: REPOSITORY_ID - PR_ID - TITLE - DESCRIPTION - TARGET_BRANCH_ID - SOURCE_BRANCH_ID - MERGED_COMMIT_ID - PRIORITY
+// schema: REPOSITORY_ID - PR_ID - TITLE - DESCRIPTION - AUTHOR_ID - TARGET_BRANCH_ID - SOURCE_BRANCH_ID - MERGED_COMMIT_ID - PRIORITY - STATE - DD - MM - YYYY
 struct PullRequestRepository
 {
 private:
     // Config
     static constexpr char DELIMITER = '|';
-    static constexpr int FIELD_COUNT = 8;
+    static constexpr int FIELD_COUNT = 13;
 
     static constexpr int REPOSITORY_ID_INDEX = 0;
     static constexpr int ID_INDEX = 1;
     static constexpr int TITLE_INDEX = 2;
     static constexpr int DESCRIPTION_INDEX = 3;
-    static constexpr int TARGET_BRANCH_ID_INDEX = 4;
-    static constexpr int SOURCE_BRANCH_ID_INDEX = 5;
-    static constexpr int MERGED_COMMIT_ID_INDEX = 6;
-    static constexpr int PRIORITY_INDEX = 7;
+    static constexpr int AUTHOR_ID_INDEX = 4;
+    static constexpr int TARGET_BRANCH_ID_INDEX = 5;
+    static constexpr int SOURCE_BRANCH_ID_INDEX = 6;
+    static constexpr int MERGED_COMMIT_ID_INDEX = 7;
+    static constexpr int PRIORITY_INDEX = 8;
+    static constexpr int STATE_INDEX = 9;
+    static constexpr int DAY_INDEX = 10;
+    static constexpr int MONTH_INDEX = 11;
+    static constexpr int YEAR_INDEX = 12;
 
     const string filePath;
 
@@ -74,10 +88,15 @@ private:
             pr.id = static_cast<uint64_t>(std::stoull(row[ID_INDEX]));
             pr.title = row[TITLE_INDEX];
             pr.description = row[DESCRIPTION_INDEX];
+            pr.authorId = static_cast<uint64_t>(std::stoull(row[AUTHOR_ID_INDEX]));
             pr.targetBranchId = static_cast<uint64_t>(std::stoull(row[TARGET_BRANCH_ID_INDEX]));
             pr.sourceBranchId = static_cast<uint64_t>(std::stoull(row[SOURCE_BRANCH_ID_INDEX]));
             pr.mergedCommitId = row[MERGED_COMMIT_ID_INDEX];
             pr.priority = std::stoi(row[PRIORITY_INDEX]);
+            pr.state = static_cast<PullRequestState>(std::stoi(row[STATE_INDEX]));
+            pr.publishDate.day = std::stoi(row[DAY_INDEX]);
+            pr.publishDate.month = std::stoi(row[MONTH_INDEX]);
+            pr.publishDate.year = std::stoi(row[YEAR_INDEX]);
 
             pullRequestsById.add(pr.id, pr);
 
@@ -85,58 +104,10 @@ private:
         });
     }
 
-    void persist(const PullRequestEntity &pr) const
-    {
-        const string id = std::to_string(pr.id);
-
-        FileStorage::upsert(filePath, FIELD_COUNT, DELIMITER,
-        {
-            std::to_string(pr.repositoryId),
-            id,
-            pr.title,
-            pr.description,
-            std::to_string(pr.targetBranchId),
-            std::to_string(pr.sourceBranchId),
-            pr.mergedCommitId,
-            std::to_string(pr.priority)
-        },
-        [&id](const auto &row) -> bool
-        {
-            return id == row[ID_INDEX];
-        });
-    }
-
 public:
     PullRequestRepository(const string &filePath) : filePath(filePath)
     {
         load();
-    }
-
-    bool create(const PullRequestEntity &pr)
-    {
-        if (pullRequestsById.contains(pr.id))
-        {
-            return false;
-        }
-
-        persist(pr);
-        pullRequestsById.add(pr.id, pr);
-        indexRepositoryPullRequest(pr.repositoryId, pr.id);
-
-        return true;
-    }
-
-    bool update(const PullRequestEntity &pr)
-    {
-        if (!pullRequestsById.contains(pr.id))
-        {
-            return false;
-        }
-
-        persist(pr);
-        pullRequestsById.add(pr.id, pr);
-
-        return true;
     }
 
     optional<PullRequestEntity> findById(uint64_t id) const
@@ -170,13 +141,5 @@ public:
     size_t count() const
     {
         return pullRequestsById.count();
-    }
-
-    void visitAll(function<void(const PullRequestEntity &)> onEachVisit) const
-    {
-        for (const auto &entry : pullRequestsById)
-        {
-            onEachVisit(entry.value);
-        }
     }
 };

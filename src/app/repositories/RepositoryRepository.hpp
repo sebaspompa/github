@@ -3,21 +3,23 @@
 #include <string>
 #include <optional>
 #include <vector>
-#include <functional>
+#include <unordered_set>
 #include <cstdint>
 
 #include "src/app/repositories/FileStorage.hpp"
 #include "src/data_structures/Dictionary.hpp"
 #include "src/app/repositories/TextTokenizer.hpp"
+#include "src/app/models/Date.hpp"
 
-using std::function;
 using std::optional;
 using std::string;
+using std::unordered_set;
 using std::vector;
 
 struct RepositoryEntity
 {
     uint64_t userId;
+    uint64_t organizationId;
     uint64_t id;
     string name;
     string about;
@@ -25,24 +27,29 @@ struct RepositoryEntity
     int stars;
     int forks;
     bool isPublic;
+    Date creationDate;
 };
 
-// schema: USER_ID - ID - NAME - ABOUT - LANGUAGE_ID - STARS - FORKS - IS_PUBLIC
+// schema: USER_ID - ORGANIZATION_ID - ID - NAME - ABOUT - LANGUAGE_ID - STARS - FORKS - IS_PUBLIC - DD - MM - YYYY
 struct RepositoryRepository
 {
 private:
     // Config
     static constexpr char DELIMITER = '|';
-    static constexpr int FIELD_COUNT = 8;
+    static constexpr int FIELD_COUNT = 12;
 
     static constexpr int USER_ID_INDEX = 0;
-    static constexpr int ID_INDEX = 1;
-    static constexpr int NAME_INDEX = 2;
-    static constexpr int ABOUT_INDEX = 3;
-    static constexpr int LANGUAGE_ID_INDEX = 4;
-    static constexpr int STARS_INDEX = 5;
-    static constexpr int FORKS_INDEX = 6;
-    static constexpr int IS_PUBLIC_INDEX = 7;
+    static constexpr int ORGANIZATION_ID_INDEX = 1;
+    static constexpr int ID_INDEX = 2;
+    static constexpr int NAME_INDEX = 3;
+    static constexpr int ABOUT_INDEX = 4;
+    static constexpr int LANGUAGE_ID_INDEX = 5;
+    static constexpr int STARS_INDEX = 6;
+    static constexpr int FORKS_INDEX = 7;
+    static constexpr int IS_PUBLIC_INDEX = 8;
+    static constexpr int DAY_INDEX = 9;
+    static constexpr int MONTH_INDEX = 10;
+    static constexpr int YEAR_INDEX = 11;
 
     const string filePath;
 
@@ -54,6 +61,9 @@ private:
 
     // Mapea: palabra clave -> [repositoryId]
     Dictionary<string, vector<uint64_t>> wordToRepoIds;
+
+    // Mapea: organizationId -> [repositoryId]
+    Dictionary<uint64_t, vector<uint64_t>> organizationToRepoIds;
 
 private:
     void indexUserRepository(uint64_t userId, uint64_t repoId)
@@ -80,9 +90,21 @@ private:
             }
             else
             {
-                wordToRepoIds.add(word, {repository.id});
+                wordToRepoIds.add(word, { repository.id });
             }
 
+        }
+    }
+
+    void indexOrganizationRepository(uint64_t orgId, uint64_t repoId)
+    {
+        if (organizationToRepoIds.contains(orgId))
+        {
+            organizationToRepoIds[orgId].push_back(repoId);
+        }
+        else
+        {
+            organizationToRepoIds.add(orgId, { repoId });
         }
     }
 
@@ -93,6 +115,7 @@ private:
             RepositoryEntity repository;
 
             repository.userId = static_cast<uint64_t>(std::stoull(row[USER_ID_INDEX]));
+            repository.organizationId = static_cast<uint64_t>(std::stoull(row[ORGANIZATION_ID_INDEX]));
             repository.id = static_cast<uint64_t>(std::stoull(row[ID_INDEX]));
             repository.name = row[NAME_INDEX];
             repository.about = row[ABOUT_INDEX];
@@ -100,33 +123,17 @@ private:
             repository.stars = std::stoi(row[STARS_INDEX]);
             repository.forks = std::stoi(row[FORKS_INDEX]);
             repository.isPublic = row[IS_PUBLIC_INDEX] == "1";
+            repository.creationDate.day = std::stoi(row[DAY_INDEX]);
+            repository.creationDate.month = std::stoi(row[MONTH_INDEX]);
+            repository.creationDate.year = std::stoi(row[YEAR_INDEX]);
 
             repositoriesById.add(repository.id, repository);
 
             indexUserRepository(repository.userId, repository.id);
 
             indexRepositoryKeywords(repository);
-        });
-    }
 
-    void persist(const RepositoryEntity &repository) const
-    {
-        const string id = std::to_string(repository.id);
-
-        FileStorage::upsert(filePath, FIELD_COUNT, DELIMITER,
-        {
-            std::to_string(repository.userId),
-            id,
-            repository.name,
-            repository.about,
-            std::to_string(repository.languageId),
-            std::to_string(repository.stars),
-            std::to_string(repository.forks),
-            repository.isPublic ? "1" : "0"
-        },
-        [&id](const auto &row) -> bool
-        {
-            return id == row[ID_INDEX];
+            indexOrganizationRepository(repository.organizationId, repository.id);
         });
     }
 
@@ -136,19 +143,26 @@ public:
         load();
     }
 
-    bool create(const RepositoryEntity &repository)
+    vector<RepositoryEntity> findAll(uint64_t n) const
     {
-        if (repositoriesById.contains(repository.id))
+        vector<RepositoryEntity> result;
+        result.reserve(n);
+
+        auto counter = 0;
+
+        for (const auto &e : repositoriesById)
         {
-            return false;
+            if (counter >= n)
+            {
+                break;
+            }
+            
+            result.push_back(e.value);
+
+            counter++;
         }
 
-        persist(repository);
-        repositoriesById.add(repository.id, repository);
-        indexUserRepository(repository.userId, repository.id);
-        indexRepositoryKeywords(repository);
-
-        return true;
+        return result;
     }
 
     optional<RepositoryEntity> findById(uint64_t id) const
@@ -160,6 +174,29 @@ public:
     {
         vector<RepositoryEntity> result;
         auto repoIds = userToRepoIds.get(userId);
+
+        if (!repoIds)
+        {
+            return result;
+        }
+
+        for (uint64_t repoId : *repoIds)
+        {
+            auto repo = repositoriesById.get(repoId);
+
+            if (repo)
+            {
+                result.push_back(*repo);
+            }
+        }
+
+        return result;
+    }
+
+    vector<RepositoryEntity> findByOrganizationId(uint64_t orgId) const
+    {
+        vector<RepositoryEntity> result;
+        auto repoIds = organizationToRepoIds.get(orgId);
 
         if (!repoIds)
         {
@@ -215,13 +252,5 @@ public:
         }
 
         return result;
-    }
-
-    void visitAll(function<void(const RepositoryEntity &)> onEachVisit) const
-    {
-        for (const auto &entry : repositoriesById)
-        {
-            onEachVisit(entry.value);
-        }
     }
 };
