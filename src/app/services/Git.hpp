@@ -2,70 +2,56 @@
 
 #include <string>
 #include <vector>
-#include <unordered_map>
-#include <iostream>
+#include <optional>
 #include <stdexcept>
-#include <filesystem>
+#include <cstdint>
 
-#include "src/app/models/Commit.hpp"
-#include "src/app/models/Branch.hpp"
-#include "src/app/utils.hpp"
+#include "src/app/repositories/BranchRepository.hpp"
+#include "src/app/repositories/CommitRepository.hpp"
 
 // Data Structures
-#include "src/data_structures/Stack.hpp"
 #include "src/data_structures/LinkedList.hpp"
 #include "src/data_structures/DoublyLinkedList.hpp"
 
-// *** SCHEMAS DB ***
-// branches.txt
-// REPOSITORY_ID - BRANCH_ID - NAME - COMMIT_ID
-// commits.txt
-// REPOSITORY_ID - COMMIT_ID - TITLE - DESCRIPTION - COMMIT_PARENT_ID
-// pull_requests.txt
-// REPOSITORY_ID - PR_ID - TITLE - DESCRIPTION - TARGET_BRANCH - SOURCE_BRANCH - PRIORITY - STATE
-// issues.txt
-// REPOSITORY_ID - ISSUE_ID - TITLE - DESCRIPTION - PRIORITY - STATE
-
+using std::optional;
+using std::runtime_error;
 using std::string;
 using std::vector;
 
-using std::runtime_error;
-using std::ifstream;
-using std::ofstream;
-using std::getline;
-using Log = vector<Commit>;
-
-namespace fs = std::filesystem;
+using Log = vector<CommitEntity>;
 
 struct Git
 {
 private:
-    string repositoryId;
+    uint64_t repositoryId;
 
-    fs::path commitPath = fs::path(PROJECT_ROOT) / "storage" / "system" / "commits.txt";
-    fs::path branchPath = fs::path(PROJECT_ROOT) / "storage" / "system" / "branches.txt";
-    fs::path prPath = fs::path(PROJECT_ROOT) / "storage" / "system" / "pull_requests.txt";
+    BranchRepository &branchRepo;
+    CommitRepository &commitRepo;
 
-    LinkedList<Branch> branches;
-    string currentBranchId;
+    LinkedList<BranchEntity> branches;
+    uint64_t currentBranchId;
 
-    DoublyLinkedList<Commit> commits;
+    DoublyLinkedList<CommitEntity> commits;
 
-    Branch currentBranch() const
+    bool commitsSorted = false;
+
+private:
+    BranchEntity currentBranch() const
     {
-        Branch b;
-        bool f = false;
+        BranchEntity b;
+        bool found = false;
+
         branches.forEach(
-            [this, &b, &f](Branch branch)
+            [this, &b, &found](const BranchEntity &branch)
             {
                 if (branch.id == currentBranchId)
                 {
                     b = branch;
-                    f = true;
+                    found = true;
                 }
             });
 
-        if (f)
+        if (found)
         {
             return b;
         }
@@ -73,21 +59,22 @@ private:
         throw runtime_error("No se encontró la rama actual.");
     }
 
-    Branch branchOf(const string &branchName) const
+    BranchEntity branchOf(const string &branchName) const
     {
-        Branch b;
-        bool f = false;
+        BranchEntity b;
+        bool found = false;
+
         branches.forEach(
-            [&b, &f, &branchName](Branch branch)
+            [&b, &found, &branchName](const BranchEntity &branch)
             {
                 if (branch.name == branchName)
                 {
                     b = branch;
-                    f = true;
+                    found = true;
                 }
             });
 
-        if (f)
+        if (found)
         {
             return b;
         }
@@ -95,89 +82,41 @@ private:
         throw runtime_error("La rama no existe.");
     }
 
-    void loadCommits()
+    bool branchExists(const string &name) const
     {
-        Branch _currentBranch;
+        bool found = false;
 
-        try
-        {
-            _currentBranch = currentBranch();
-        }
-        catch(const std::exception& e)
-        {
-            return;
-        }
-
-        ifstream file(commitPath);
-
-        if (!file)
-        {
-            return;
-        }
-
-        string line;
-
-        while (std::getline(file, line))
-        {
-            if (line.empty())
+        branches.forEach(
+            [&name, &found](const BranchEntity &branch)
             {
-                continue;
-            }
+                if (branch.name == name)
+                {
+                    found = true;
+                }
+            });
 
-            vector<string> data = split(line, '|');
+        return found;
+    }
 
-            // Valida que el commit pertenezca al repositorio y que pertenezca a la rama actual.
-            if (repositoryId != data[0])
+    void updateCurrentBranch(const string &commitId)
+    {
+        branches.map(
+            [this, &commitId](BranchEntity &branch)
             {
-                continue;
-            }
-
-            Commit commit;
-
-            commit.id = data[1];
-            commit.title = data[2];
-            commit.description = data[3];
-            commit.parentId = data[4];
-
-            commits.append(commit);
-        }
+                if (branch.id == currentBranchId)
+                {
+                    branch.commitId = commitId;
+                    branchRepo.update(branch);
+                }
+            });
     }
 
     void loadBranches()
     {
-        ifstream file(branchPath);
+        vector<BranchEntity> repoBranches = branchRepo.findByRepositoryId(repositoryId);
 
-        if (!file)
+        for (const BranchEntity &branch : repoBranches)
         {
-            return;
-        }
-
-        string line;
-
-        while (getline(file, line))
-        {
-            if (line.empty())
-            {
-                continue;
-            }
-
-            vector<string> data = split(line, '|');
-
-            if (data.size() < 4)
-            {
-                continue;
-            }
-
-            if (data[0] != repositoryId)
-            {
-                continue;
-            }
-
-            Branch branch{
-                data[1],
-                data[2],
-                data[3]};
-
             branches.append(branch);
 
             if (branch.name == "main")
@@ -186,57 +125,20 @@ private:
             }
         }
 
-        file.close();
-    }
-
-    bool branchExists(const string &name) const
-    {
-        bool f = false;
-        branches.forEach(
-            [&name, &f](Branch branch)
-            {
-                if (branch.name == name)
-                {
-                    f = true;
-                }
-            }
-        );
-
-        return f;
-    }
-
-    void updateCurrentBranch(const string &commitId)
-    {
-        branches.map(
-            [this, &commitId](Branch &branch)
-            {
-                if (branch.id == currentBranchId)
-                {
-                    branch.commitId = commitId;
-                }
-            });
-    }
-
-    void saveBranches()
-    {
-        ofstream file(branchPath);
-
-        if (!file)
+        if (!repoBranches.empty() && currentBranchId == 0)
         {
-            return;
+            currentBranchId = repoBranches.front().id;
         }
+    }
 
-        branches.forEach(
-            [this, &file](const Branch &branch)
-            {
-                file << repositoryId << '|'
-                     << branch.id << '|'
-                     << branch.name << '|'
-                     << branch.commitId << '\n';
-            }
-        );
+    void loadCommits()
+    {
+        vector<CommitEntity> repoCommits = commitRepo.findByRepositoryId(repositoryId);
 
-        file.close();
+        for (const CommitEntity &commit : repoCommits)
+        {
+            commits.append(commit);
+        }
     }
 
     void createDefaultBranch()
@@ -246,175 +148,139 @@ private:
             return;
         }
 
-        ofstream file(branchPath, std::ios::app);
+        BranchEntity defaultBranch;
+        defaultBranch.repositoryId = repositoryId;
+        defaultBranch.id = branchRepo.count() + 1;
+        defaultBranch.name = "main";
+        defaultBranch.commitId = "";
 
-        if (!file)
+        if (branchRepo.create(defaultBranch))
         {
-            return;
+            currentBranchId = defaultBranch.id;
+            branches.append(defaultBranch);
         }
-
-        Branch defaultBranch =
-        {
-            "0",
-            "main",
-            ""
-        };
-
-        file << repositoryId << '|'
-             << defaultBranch.id << '|'
-             << defaultBranch.name << '|'
-             << defaultBranch.commitId << '\n';
-
-        file.close();
-
-        currentBranchId = defaultBranch.id;
-
-        branches.append(defaultBranch);
     }
 
 public:
-    Git(const string &repositoryId) : repositoryId(repositoryId)
+    Git(uint64_t repositoryId, BranchRepository &branchRepo, CommitRepository &commitRepo)
+        : repositoryId(repositoryId), branchRepo(branchRepo), commitRepo(commitRepo), currentBranchId(0)
     {
         loadBranches();
         loadCommits();
         createDefaultBranch();
     }
 
-    bool commit(const string &title, const string &description)
+    bool commit(const string &title)
     {
-        UInt commitId = 0;
-        string parentId = "";
-
-        if (!commits.isEmpty())
-        {
-            Commit lastCommit = commits.lastValue().value();
-            commitId = std::stoul(lastCommit.id) + 1;
-
-            Branch currentBranch = this->currentBranch();
-
-            parentId = currentBranch.commitId;
-        }
-
-        Commit newCommit{
-            std::to_string(commitId),
-            title,
-            description,
-            parentId};
-
-        commits.append(newCommit);
-
-        updateCurrentBranch(newCommit.id);
-        saveBranches();
-
-        ofstream file(commitPath, std::ios::app);
-
-        if (!file)
+        if (title.empty())
         {
             return false;
         }
 
-        file << repositoryId << '|'
-             << newCommit.id << '|'
-             << newCommit.title << '|'
-             << newCommit.description << '|'
-             << newCommit.parentId << '\n';
+        BranchEntity current = currentBranch();
 
-        file.close();
+        CommitEntity newCommit;
+        newCommit.repositoryId = repositoryId;
+        newCommit.id = std::to_string(commitRepo.count() + 1);
+        newCommit.title = title;
+        newCommit.parentCommitId = current.commitId;
+
+        if (!commitRepo.create(newCommit))
+        {
+            return false;
+        }
+
+        commits.append(newCommit);
+        commitsSorted = false;
+        updateCurrentBranch(newCommit.id);
 
         return true;
     }
 
-    // Crea una rama a partir de la rama actual.
+    // Crea una rama a partir de la rama actual
     bool branch(const string &name)
-    {   
+    {
         if (name.empty() || branches.isEmpty() || branchExists(name))
         {
             return false;
         }
 
-        Branch current = currentBranch();
+        BranchEntity current = currentBranch();
 
-        UInt branchId = 0;
+        BranchEntity newBranch;
+        newBranch.repositoryId = repositoryId;
+        newBranch.id = branchRepo.count() + 1;
+        newBranch.name = name;
+        newBranch.commitId = current.commitId;
 
-        if (!branches.isEmpty())
+        if (!branchRepo.create(newBranch))
         {
-            Branch last = branches.lastValue().value();
-            branchId = std::stoul(last.id) + 1;
+            return false;
         }
-
-        Branch newBranch{
-            std::to_string(branchId),
-            name,
-            current.commitId};
 
         branches.append(newBranch);
 
-        ofstream file(branchPath, std::ios::app);
-
-        if (!file)
-        {
-            return false;
-        }
-
-        file << repositoryId << '|'
-             << newBranch.id << '|'
-             << newBranch.name << '|'
-             << newBranch.commitId << '\n';
-
-        file.close();
-
         return true;
     }
 
-    // Cambia la rama actual a la rama especificada.
+    // Cambia la rama actual a la rama especificada
     bool switchBranch(const string &name)
     {
-        Branch branch;
-
         try
         {
-            branch = branchOf(name);
+            BranchEntity target = branchOf(name);
+            currentBranchId = target.id;
+            return true;
         }
-        catch(const std::exception& e)
+        catch (const std::exception &)
         {
             return false;
         }
-        
-        currentBranchId = branch.id;
-
-        return true;
     }
 
-    vector<Branch> getBranches()
+    Log commitsByTitle(bool ascending)
     {
-        vector<Branch> _branches;
+        if (!commitsSorted)
+        {
+            commits.mergeSort([](const CommitEntity &a, const CommitEntity &b) { return a.title > b.title; });
+            commitsSorted = true;
+        }
 
-        branches.forEach(
-            [&_branches](Branch branch)
+        Log result;
+        const auto collect = [&result](CommitEntity &commit) { result.push_back(commit); };
+
+        if (ascending)
+        {
+            commits.forEach(collect);
+        }
+        else
+        {
+            commits.forEachFromLast(collect);
+        }
+
+        return result;
+    }
+
+    // Recorre el historial de commits desde el HEAD de la rama actual hacia atrás
+    Log log() const
+    {
+        Log history;
+        BranchEntity current = currentBranch();
+        string cursor = current.commitId;
+
+        while (!cursor.empty())
+        {
+            auto commitOpt = commitRepo.findById(cursor);
+
+            if (!commitOpt)
             {
-                _branches.push_back(branch);
+                break;
             }
-        );
 
-        return _branches;
-    }
+            history.push_back(*commitOpt);
+            cursor = commitOpt->parentCommitId;
+        }
 
-    Log log()
-    {
-        Log log;
-        Branch currentBranch = this->currentBranch();
-        string currentId = currentBranch.commitId;
-
-        commits.forEachFromLast(
-            [&log, &currentId](Commit &commit)
-            {
-                if (currentId == commit.id)
-                {
-                    log.push_back(commit);
-                    currentId = commit.parentId;
-                }
-            });
-
-        return log;
+        return history;
     }
 };
