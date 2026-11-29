@@ -18,6 +18,7 @@
 #include "src/app/views/CommitsView.hpp"
 #include "src/app/views/IssuesView.hpp"
 #include "src/app/views/PullRequestsView.hpp"
+#include "src/app/views/DiscussionsView.hpp"
 
 using std::string;
 using std::vector;
@@ -532,7 +533,7 @@ public:
 
         if (openDiscussions)
         {
-            // ns.push(DiscussionsView(repositoryVM.getRepository().id));
+            ns.push(DiscussionsView(repositoryVM.getRepository().id));
         }
     }
 };
