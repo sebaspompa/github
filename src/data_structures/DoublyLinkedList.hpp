@@ -36,14 +36,11 @@ private:
         _forEachFromLast(node->prev, closure);
     }
 
-    // Comparador por defecto: orden ascendente.
     static bool ascending(const T& a, const T& b)
     {
         return a > b;
     }
 
-    // Los algoritmos de ordenamiento reconectan los nodos usando solo `next`.
-    // Esta funcion reconstruye `prev` y `tail` al terminar (un solo recorrido).
     void rebuildLinks()
     {
         Node* previous = nullptr;
@@ -73,13 +70,10 @@ public:
         }
     }
 
-    // Se elimina la copia por construcción
     DoublyLinkedList(const DoublyLinkedList&) = delete;
 
-    // Se elimina la copia por asignación
     DoublyLinkedList& operator=(const DoublyLinkedList&) = delete;
 
-    // Permite construir una lista en base a las propiedades de otra.
     DoublyLinkedList(DoublyLinkedList&& other) noexcept
         : head(other.head), tail(other.tail), _length(other._length)
     {
@@ -88,7 +82,6 @@ public:
         other._length = 0;
     }
 
-    // Permite transferir la informacion de una lista a la actual.
     DoublyLinkedList& operator=(DoublyLinkedList&& other) noexcept
     {
         if (this != &other)
@@ -286,7 +279,6 @@ public:
         return value(_length - 1);
     }
 
-    // T : operator `==`
     bool contains(T data)
     {
         Node* tmp = head;
@@ -304,24 +296,8 @@ public:
         return false;
     }
 
-    // ------------------------------------------------------------------
-    // ORDENAMIENTO
-    //
-    // El predicado recibe dos elementos (a, b) y debe retornar `true` cuando
-    // `a` debe ir DESPUES de `b` (es decir, cuando hay que intercambiarlos).
-    // Por defecto: `a > b`, lo que ordena de forma ascendente.
-    //
-    // Los tres algoritmos son ESTABLES (los elementos "iguales" conservan su
-    // orden original) y reordenan los nodos cambiando enlaces: no copian datos.
-    // Al terminar se actualizan `prev` y `tail`.
-    // ------------------------------------------------------------------
-
     using Comparator = function<bool(const T&, const T&)>;
 
-    // Ordenamiento por INSERCION (el mas recomendable): inserta cada nodo en
-    // su lugar dentro de una sublista ya ordenada. Muy rapido si los datos ya
-    // estan casi ordenados.
-    // Tiempo: O(n^2) peor caso, O(n) mejor caso. Memoria extra: O(1).
     void insertionSort(Comparator predicate = &DoublyLinkedList::ascending)
     {
         if (!head || !head->next)
@@ -329,7 +305,7 @@ public:
             return;
         }
 
-        Node* sorted = nullptr; // Cabeza de la sublista ya ordenada.
+        Node* sorted = nullptr;
         Node* current = head;
 
         while (current != nullptr)
@@ -360,9 +336,6 @@ public:
         rebuildLinks();
     }
 
-    // Ordenamiento por SELECCION: busca el menor elemento de la parte no
-    // ordenada y lo mueve al final de la parte ordenada.
-    // Tiempo: O(n^2) siempre. Memoria extra: O(1).
     void selectionSort(Comparator predicate = &DoublyLinkedList::ascending)
     {
         if (!head || !head->next)
@@ -388,7 +361,6 @@ public:
                 }
             }
 
-            // Desengancha el nodo de la lista pendiente.
             if (minPrev != nullptr)
             {
                 minPrev->next = min->next;
@@ -399,7 +371,6 @@ public:
             }
             min->next = nullptr;
 
-            // Lo agrega al final de la lista ordenada.
             if (sortedTail != nullptr)
             {
                 sortedTail->next = min;
@@ -415,9 +386,6 @@ public:
         rebuildLinks();
     }
 
-    // Ordenamiento BURBUJA: compara nodos vecinos e intercambia los que estan
-    // fuera de orden; termina antes si en una pasada no hubo cambios.
-    // Tiempo: O(n^2) peor caso, O(n) mejor caso. Memoria extra: O(1).
     void bubbleSort(Comparator predicate = &DoublyLinkedList::ascending)
     {
         if (!head || !head->next)
@@ -425,7 +393,7 @@ public:
             return;
         }
 
-        Node* limit = nullptr; // Desde este nodo en adelante ya esta ordenado.
+        Node* limit = nullptr;
         bool swapped;
 
         do
@@ -529,10 +497,17 @@ private:
     }
 
 public:
-    // Ordena usando insercion, el algoritmo recomendado para esta lista.
     void sort(Comparator predicate = &DoublyLinkedList::ascending)
     {
         mergeSort(predicate);
+    }
+
+    void forEach(function<void(T&)> closure)
+    {
+        for (Node* node = head; node != nullptr; node = node->next)
+        {
+            closure(node->data);
+        }
     }
 
     void forEachFromLast(function<void(T&)> closure)
