@@ -16,6 +16,7 @@
 
 // Vistas
 #include "src/app/views/CommitsView.hpp"
+#include "src/app/views/IssuesView.hpp"
 
 using std::string;
 using std::vector;
@@ -525,7 +526,7 @@ public:
 
         if (openIssues)
         {
-            // ns.push(IssuesView(repositoryVM.getRepository().id));
+            ns.push(IssuesView(repositoryVM.getRepository().id));
         }
 
         if (openDiscussions)
