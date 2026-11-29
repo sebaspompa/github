@@ -1,77 +1,138 @@
 #pragma once
 
-#include <functional>
+#include <string>
+#include <vector>
+#include <cstdint>
+#include <optional>
+#include <algorithm>
 
-#include "src/engine/utils.hpp"
+#include "src/app/viewmodels/HomeViewModel.hpp"
 
-// Session
-#include "src/app/services/SessionService.hpp"
-
-// Engine
+// Motor
 #include "src/engine/ui/Button.hpp"
 #include "src/engine/ui/Link.hpp"
+#include "src/engine/ui/InputField.hpp"
 #include "src/engine/rendering/Canvas.hpp"
+#include "src/engine/rendering/draw_tools.hpp"
 #include "src/engine/input/Event.hpp"
 #include "src/engine/navigation/NavigationStack.hpp"
 
-// ViewModels
-#include "src/app/viewmodels/HomeViewModel.hpp"
-
-// Views
-#include "src/app/views/RepositoryView.hpp"
-#include "src/app/views/ProfileView.hpp"
-#include "src/app/views/CreateRepositoryView.hpp"
+// Vistas
+// #include "src/app/views/RepositoryView.hpp"
 
 using std::string;
 using std::vector;
-using std::function;
-using std::to_string;
+using std::uint64_t;
+using std::optional;
 
 struct HomeView
 {
 private:
     HomeViewModel homeVM;
 
-    Button profileButton;
-    Button createRepositoryButton;
-    Button logoutButton;
+    InputField searchField;
+    InputField userField;
+    InputField minStarsField;
+    InputField minForksField;
+
+    Button allVisibilityButton;
+    Button publicVisibilityButton;
+    Button privateVisibilityButton;
+
+    Button starsSortButton;
+    Button forksSortButton;
+    Button dateSortButton;
+
+    Button clearUserButton;
 
     vector<Link> repositoryLinks;
-    unsigned long linksVersion = 0;
+    vector<Link> userSuggestionLinks;
+
+    uint64_t linksVersion = UINT64_MAX;
+    string suggestionsQuery;
 
     ANSI::Style frameStyle;
-    ANSI::Style sidebarStyle;
-    ANSI::Style logoStyle;
+    ANSI::Style panelStyle;
     ANSI::Style titleStyle;
     ANSI::Style subtitleStyle;
     ANSI::Style textStyle;
     ANSI::Style mutedStyle;
     ANSI::Style accentStyle;
-    ANSI::Style dimStyle;
-    ANSI::Style statusStyle;
-    ANSI::Style footerStyle;
+    ANSI::Style activeStyle;
+    ANSI::Style inactiveStyle;
+    ANSI::Style hoverStyle;
+    ANSI::Style selectedStyle;
 
     struct Layout
     {
         unsigned int width;
         unsigned int height;
 
-        unsigned int sidebarWidth;
-
         unsigned int contentX;
         unsigned int contentWidth;
 
+        unsigned int panelX;
+        unsigned int panelWidth;
+
         unsigned int headerY;
-        unsigned int separatorY;
-        unsigned int repositoriesY;
+        unsigned int searchY;
+        unsigned int resultsY;
         unsigned int repositoryY;
 
-        unsigned int statusY;
         unsigned int footerY;
-
-        unsigned int repositoryX;
-        unsigned int repositoryWidth;
     };
+
+private:
+    static optional<uint64_t> parseId(const string& text)
+    {
+        if (text.empty() || text.find_first_not_of("0123456789") != string::npos)
+        {
+            return std::nullopt;
+        }
+
+        try
+        {
+            return static_cast<uint64_t>(std::stoull(text));
+        }
+        catch (...)
+        {
+            return std::nullopt;
+        }
+    }
+
+    static int parseNumber(const string& text)
+    {
+        if (text.empty() || text.find_first_not_of("0123456789") != string::npos)
+        {
+            return 0;
+        }
+
+        try
+        {
+            return std::stoi(text);
+        }
+        catch (...)
+        {
+            return 0;
+        }
+    }
+
+    unsigned int textWidth(const string& text) const
+    {
+        return static_cast<unsigned int>(splitUtf8(text).size());
+    }
+
+    string horizontalLine(unsigned int width) const
+    {
+        string line;
+
+        for (unsigned int i = 0; i < width; i++)
+        {
+            line += "─";
+        }
+
+        return line;
+    }
 
     Layout getLayout(const Canvas& canvas) const
     {
@@ -80,74 +141,31 @@ private:
         const unsigned int width = size.width;
         const unsigned int height = size.height;
 
-        unsigned int sidebarWidth = width / 5;
+        const unsigned int panelWidth = DTool::proportionalWidth(width, 29, 30, 38);
+        const unsigned int panelX = width > panelWidth + 3 ? width - panelWidth - 2 : 0;
 
-        if (sidebarWidth < 22 && width >= 30)
-        {
-            sidebarWidth = 22;
-        }
+        const unsigned int contentX = 3;
+        const unsigned int contentWidth = panelX > contentX + 3 ? panelX - contentX - 3 : 0;
 
-        if (sidebarWidth > 34)
-        {
-            sidebarWidth = 34;
-        }
+        const unsigned int headerY = 3;
+        const unsigned int searchY = 7;
+        const unsigned int resultsY = 11;
+        const unsigned int repositoryY = 13;
+        const unsigned int footerY = height >= 2 ? height - 2 : 0;
 
-        if (sidebarWidth >= width)
-        {
-            sidebarWidth = width > 1 ? width - 1 : 0;
-        }
-
-        const unsigned int contentX = sidebarWidth + 4;
-
-        const unsigned int contentWidth = width > contentX + 2 ? width - contentX - 2 : 0;
-
-        const unsigned int headerY = height >= 8 ? 4 : 1;
-
-        const unsigned int separatorY = height >= 12 ? 9 : headerY + 2;
-
-        const unsigned int repositoriesY = height >= 16 ? 12 : separatorY + 2;
-
-        const unsigned int repositoryY = repositoriesY + 3;
-
-        const unsigned int statusY = height >= 5 ? height - 5 : 0;
-
-        const unsigned int footerY = height >= 3 ? height - 2 : 0;
-
-        return { width, height, sidebarWidth, contentX, contentWidth, headerY, separatorY, repositoriesY, repositoryY, statusY, footerY, contentX, contentWidth };
-    }
-
-    unsigned int centerX(const string& text, const unsigned int areaX, const unsigned int areaWidth) const
-    {
-        const unsigned int textWidth = static_cast<unsigned int>(splitUtf8(text).size());
-
-        if (areaWidth <= textWidth)
-        {
-            return areaX;
-        }
-
-        return areaX + (areaWidth - textWidth) / 2;
-    }
-
-    void drawCentered(Canvas& canvas, const string& text, const unsigned int y, const unsigned int areaX, const unsigned int areaWidth, const ANSI::Style& style) const
-    {
-        canvas.drawUTF8(text, { centerX(text, areaX, areaWidth), y }, style);
-    }
-
-    string repeat(const unsigned int times, const string& value) const
-    {
-        string content;
-
-        for (unsigned int i = 0; i < times; i++)
-        {
-            content += value;
-        }
-
-        return content;
-    }
-
-    string horizontalLine(const unsigned int width) const
-    {
-        return repeat(width, "─");
+        return {
+            width,
+            height,
+            contentX,
+            contentWidth,
+            panelX,
+            panelWidth,
+            headerY,
+            searchY,
+            resultsY,
+            repositoryY,
+            footerY
+        };
     }
 
     void drawFrame(Canvas& canvas, const Layout& layout) const
@@ -157,196 +175,121 @@ private:
             return;
         }
 
-        canvas.drawUTF8("╭" + horizontalLine(layout.width - 2) + "╮", { 0, 0 }, frameStyle);
+        canvas.drawUTF8("╭" + horizontalLine(layout.width - 2) + "╮", {0, 0}, frameStyle);
 
         for (unsigned int y = 1; y < layout.height - 1; y++)
         {
-            canvas.drawUTF8("│", { 0, y }, frameStyle);
-            canvas.drawUTF8("│", { layout.width - 1, y }, frameStyle);
+            canvas.drawUTF8("│", {0, y}, frameStyle);
+            canvas.drawUTF8("│", {layout.width - 1, y}, frameStyle);
         }
 
-        canvas.drawUTF8("╰" + horizontalLine(layout.width - 2) + "╯", { 0, layout.height - 1 }, frameStyle);
-    }
-
-    void drawLogo(Canvas& canvas, const Layout& layout) const
-    {
-        if (layout.sidebarWidth < 10 || layout.height < 8)
-        {
-            return;
-        }
-
-        const string eyes = "◉  ◉";
-        const string mouth = "◠◡◠◠◡◠";
-
-        const unsigned int eyesWidth = static_cast<unsigned int>(splitUtf8(eyes).size());
-        const unsigned int mouthWidth = static_cast<unsigned int>(splitUtf8(mouth).size());
-
-        const unsigned int logoWidth = eyesWidth > mouthWidth ? eyesWidth : mouthWidth;
-
-        const unsigned int logoX = layout.sidebarWidth > logoWidth ? (layout.sidebarWidth - logoWidth) / 2 : 0;
-
-        const unsigned int eyesX = logoX + (logoWidth - eyesWidth) / 2;
-        const unsigned int mouthX = logoX + (logoWidth - mouthWidth) / 2;
-
-        const unsigned int logoY = 4;
-
-        canvas.drawUTF8(eyes, { eyesX, logoY }, logoStyle);
-        canvas.drawUTF8(mouth, { mouthX, logoY + 1 }, logoStyle);
-    }
-
-    void drawSidebar(Canvas& canvas, const Layout& layout)
-    {
-        if (layout.sidebarWidth == 0)
-        {
-            return;
-        }
-
-        if (layout.sidebarWidth < layout.width)
-        {
-            for (unsigned int y = 1; y + 1 < layout.height; y++)
-            {
-                canvas.drawUTF8("│", { layout.sidebarWidth, y }, sidebarStyle);
-            }
-        }
-
-        drawLogo(canvas, layout);
-
-        if (layout.sidebarWidth > 18 && layout.height > 10)
-        {
-            drawCentered(canvas, "GitHub Terminal", 8, 1, layout.sidebarWidth - 1, titleStyle);
-        }
-
-        if (layout.height > 10)
-        {
-            drawCentered(canvas, "@" + homeVM.getUsername(), 10, 1, layout.sidebarWidth - 1, mutedStyle);
-        }
-
-        if (layout.sidebarWidth > 10 && layout.height > 13)
-        {
-            canvas.drawUTF8(horizontalLine(layout.sidebarWidth - 10), { 5, 13 }, frameStyle);
-        }
-
-        if (layout.height > 15)
-        {
-            canvas.drawUTF8("ESPACIO PERSONAL", { 5, 15 }, dimStyle);
-        }
-
-        const unsigned int buttonX = 5;
-
-        if (layout.height >= 21)
-        {
-            profileButton.updatePosition({ buttonX, 17 });
-            profileButton.render(canvas);
-        }
-
-        if (layout.height >= 25)
-        {
-            createRepositoryButton.updatePosition({ buttonX, 21 });
-            createRepositoryButton.render(canvas);
-        }
-
-        if (layout.height >= 29)
-        {
-            const unsigned int logoutY = layout.footerY > 29 ? layout.footerY - 4 : 25;
-
-            logoutButton.updatePosition({ buttonX, logoutY });
-            logoutButton.render(canvas);
-        }
-
-        if (layout.height >= 4)
-        {
-            drawCentered(canvas, "v0.1-beta", layout.footerY, 1, layout.sidebarWidth - 1, footerStyle);
-        }
+        canvas.drawUTF8("╰" + horizontalLine(layout.width - 2) + "╯", {0, layout.height - 1}, frameStyle);
     }
 
     void drawHeader(Canvas& canvas, const Layout& layout) const
     {
-        if (layout.contentWidth == 0)
+        canvas.drawUTF8("GITHUB CONSOLE", {layout.contentX, layout.headerY}, accentStyle);
+
+        canvas.drawUTF8(
+            "Explorar repositorios",
+            {layout.contentX, layout.headerY + 2},
+            titleStyle
+        );
+
+        if (layout.contentWidth > 35)
+        {
+            canvas.drawUTF8(
+                "Encuentra proyectos por nombre, contenido y propietario",
+                {layout.contentX, layout.headerY + 3},
+                mutedStyle
+            );
+        }
+    }
+
+    void drawSearchBar(Canvas& canvas, const Layout& layout)
+    {
+        if (layout.contentWidth < 10)
         {
             return;
         }
 
-        canvas.drawUTF8("INICIO", { layout.contentX, layout.headerY }, mutedStyle);
+        canvas.drawUTF8("BUSCAR REPOSITORIOS", {layout.contentX, layout.searchY - 1}, mutedStyle);
 
-        if (layout.contentWidth >= 20)
-        {
-            canvas.drawUTF8("Tu espacio de desarrollo", { layout.contentX, layout.headerY + 2 }, titleStyle);
-        }
-
-        if (layout.contentWidth >= 40)
-        {
-            canvas.drawUTF8("Tus repositorios recientes y proyectos activos", { layout.contentX, layout.headerY + 4 }, subtitleStyle);
-        }
-
-        if (layout.contentWidth > 2)
-        {
-            canvas.drawUTF8(horizontalLine(layout.contentWidth), { layout.contentX, layout.separatorY }, frameStyle);
-        }
-    }
-
-    unsigned int textWidth(const string& text) const
-    {
-        return static_cast<unsigned int>(splitUtf8(text).size());
-    }
-
-    void drawRepository(Canvas& canvas, const Repository& repository, const unsigned int y, const Layout& layout, Link& repositoryLink) const
-    {
-        const unsigned int x = layout.repositoryX;
-        const unsigned int nameX = x + 4;
-
-        canvas.drawUTF8("◆", { x, y }, accentStyle);
-
-        repositoryLink.render(canvas, { nameX, y });
-
-        const unsigned int nameWidth = textWidth(repository.name);
-
-        if (repository.visibility == "1" || repository.visibility == "0")
-        {
-            const string visibility = repository.visibility == "1" ? "PUBLICO" : "PRIVADO";
-
-            canvas.drawUTF8(visibility, { nameX + nameWidth + 3, y }, dimStyle);
-        }
-
-        canvas.drawUTF8(repository.description, { nameX, y + 2 }, textStyle);
-
-        // Linea de metadatos: lenguaje, estrellas y forks
-        unsigned int metaX = nameX;
-        const unsigned int metaY = y + 4;
-
-        if (!repository.language.name.empty())
-        {
-            canvas.drawUTF8("●", { metaX, metaY }, accentStyle);
-            canvas.drawUTF8(repository.language.name, { metaX + 2, metaY }, mutedStyle);
-
-            metaX += 2 + textWidth(repository.language.name) + 3;
-        }
-
-        const string stars = "★ " + to_string(repository.stars.size());
-        canvas.drawUTF8(stars, { metaX, metaY }, mutedStyle);
-
-        metaX += textWidth(stars) + 3;
-
-        const string forks = "⑂ " + to_string(repository.forks.size());
-        canvas.drawUTF8(forks, { metaX, metaY }, mutedStyle);
-
-        if (layout.repositoryWidth > 2)
-        {
-            canvas.drawUTF8(horizontalLine(layout.repositoryWidth), { x, y + 5 }, frameStyle);
-        }
+        searchField.updateWidth(layout.contentWidth);
+        searchField.render(canvas, {layout.contentX, layout.searchY});
     }
 
     void updateRepositoryLinks()
     {
-        const vector<Repository>& repositories = homeVM.getRepositories();
+        const vector<RepositoryEntity>& repositories = homeVM.getRepositories();
 
         repositoryLinks.clear();
 
-        for (const Repository& repository : repositories)
+        for (const RepositoryEntity& repository : repositories)
         {
-            repositoryLinks.emplace_back(repository.name, repository.id);
+            repositoryLinks.emplace_back(repository.name, std::to_string(repository.id));
         }
 
         linksVersion = homeVM.getVersion();
+    }
+
+    void updateUserSuggestionLinks()
+    {
+        const string& query = homeVM.getUserSearchQuery();
+
+        if (suggestionsQuery == query)
+        {
+            return;
+        }
+
+        suggestionsQuery = query;
+
+        userSuggestionLinks.clear();
+
+        const vector<UserEntity>& suggestions = homeVM.getUserSuggestions();
+
+        for (const UserEntity& user : suggestions)
+        {
+            userSuggestionLinks.emplace_back(user.username, std::to_string(user.id));
+        }
+    }
+
+    void drawRepository(Canvas& canvas, const RepositoryEntity& repository, unsigned int y, const Layout& layout, Link& repositoryLink) const
+    {
+        const unsigned int x = layout.contentX;
+
+        canvas.drawUTF8("◆", {x, y}, accentStyle);
+
+        repositoryLink.render(canvas, {x + 3, y});
+
+        const unsigned int nameWidth = textWidth(repository.name);
+
+        const string visibility = repository.isPublic ? "PUBLICO" : "PRIVADO";
+
+        canvas.drawUTF8(
+            visibility,
+            {x + 4 + nameWidth + 2, y},
+            mutedStyle
+        );
+
+        canvas.drawUTF8(repository.about, {x + 3, y + 1}, textStyle);
+
+        const string stars = "★ " + std::to_string(repository.stars);
+        const string forks = "⑂ " + std::to_string(repository.forks);
+
+        canvas.drawUTF8(stars, {x + 3, y + 3}, accentStyle);
+
+        canvas.drawUTF8(
+            forks,
+            {x + 3 + textWidth(stars) + 3, y + 3},
+            mutedStyle
+        );
+
+        canvas.drawUTF8(
+            horizontalLine(layout.contentWidth),
+            {x, y + 4},
+            frameStyle
+        );
     }
 
     void drawRepositories(Canvas& canvas, const Layout& layout)
@@ -356,138 +299,472 @@ private:
             return;
         }
 
-        canvas.drawUTF8("REPOSITORIOS", { layout.contentX, layout.repositoriesY }, accentStyle);
+        const vector<RepositoryEntity>& repositories = homeVM.getRepositories();
 
-        const vector<Repository>& repositories = homeVM.getRepositories();
+        canvas.drawUTF8("RESULTADOS", {layout.contentX, layout.resultsY}, accentStyle);
 
-        const string count = to_string(repositories.size()) + " repositorios";
+        const string count = std::to_string(homeVM.getResultCount()) + " repositorios";
 
-        const unsigned int countWidth = static_cast<unsigned int>(splitUtf8(count).size());
+        canvas.drawUTF8(
+            count,
+            {
+                layout.contentX + layout.contentWidth - textWidth(count),
+                layout.resultsY
+            },
+            mutedStyle
+        );
 
-        const unsigned int countX = layout.contentX + (layout.contentWidth > countWidth ? layout.contentWidth - countWidth : 0);
-
-        canvas.drawUTF8(count, { countX, layout.repositoriesY }, mutedStyle);
-
-        // Los enlaces se reconstruyen cuando los datos se recargaron
-        // (por ejemplo, despues de crear un repositorio)
-        if (repositoryLinks.size() != repositories.size() || linksVersion != homeVM.getVersion())
+        if (repositories.empty())
         {
-            updateRepositoryLinks();
+            const string message = homeVM.isSearching()
+                ? "No se encontraron repositorios"
+                : "No hay repositorios que coincidan con los filtros";
+
+            canvas.drawUTF8(message, {layout.contentX, layout.repositoryY + 2}, mutedStyle);
+
+            return;
         }
 
         unsigned int y = layout.repositoryY;
 
         for (unsigned int i = 0; i < repositories.size() && i < repositoryLinks.size(); i++)
         {
-            drawRepository(canvas, repositories[i], y, layout, repositoryLinks[i]);
-
-            y += 8;
-
-            if (y >= layout.footerY)
+            if (y + 4 >= layout.footerY)
             {
                 break;
             }
+
+            drawRepository(canvas, repositories[i], y, layout, repositoryLinks[i]);
+
+            y += 6;
         }
+    }
+
+    void drawSidebar(Canvas& canvas, const Layout& layout)
+    {
+        if (layout.panelWidth < 20 || layout.panelX == 0)
+        {
+            return;
+        }
+
+        for (unsigned int y = 1; y < layout.height - 1; y++)
+        {
+            canvas.drawUTF8("│", {layout.panelX, y}, panelStyle);
+        }
+
+        const unsigned int x = layout.panelX + 3;
+        const unsigned int panelContentWidth = layout.panelWidth - 6;
+
+        canvas.drawUTF8("FILTROS", {x, 3}, accentStyle);
+
+        // Usuario
+        canvas.drawUTF8("PROPIETARIO", {x, 5}, mutedStyle);
+
+        userField.updateWidth(panelContentWidth);
+        userField.render(canvas, {x, 6});
+
+        // Sugerencias
+        canvas.drawUTF8("SUGERENCIAS", {x, 10}, mutedStyle);
+
+        const vector<UserEntity>& suggestions = homeVM.getUserSuggestions();
+
+        if (!homeVM.getUserSearchQuery().empty())
+        {
+            if (suggestions.empty())
+            {
+                canvas.drawUTF8("Sin coincidencias", {x, 11}, mutedStyle);
+            }
+            else
+            {
+                for (unsigned int i = 0; i < suggestions.size() && i < 5; i++)
+                {
+                    if (i < userSuggestionLinks.size())
+                    {
+                        canvas.drawUTF8("›", {x, 11 + i}, accentStyle);
+
+                        userSuggestionLinks[i].render(canvas, {x + 2, 11 + i});
+                    }
+                }
+            }
+        }
+        else
+        {
+            canvas.drawUTF8("Escribe un username", {x, 11}, mutedStyle);
+        }
+
+        // Usuario seleccionado
+        if (homeVM.hasSelectedUser())
+        {
+            const UserEntity& user = *homeVM.getSelectedUser();
+
+            canvas.drawUTF8("SELECCIONADO", {x, 17}, mutedStyle);
+            canvas.drawUTF8("@" + user.username, {x, 18}, selectedStyle);
+
+            clearUserButton.updatePosition({x + panelContentWidth - 8, 18});
+            clearUserButton.render(canvas);
+        }
+
+        // Visibilidad
+        canvas.drawUTF8("VISIBILIDAD", {x, 21}, mutedStyle);
+
+        allVisibilityButton.updatePosition({x, 22});
+        publicVisibilityButton.updatePosition({x + 8, 22});
+        privateVisibilityButton.updatePosition({x + 18, 22});
+
+        allVisibilityButton.render(canvas);
+        publicVisibilityButton.render(canvas);
+        privateVisibilityButton.render(canvas);
+
+        // Estrellas
+        canvas.drawUTF8("ESTRELLAS MIN.", {x, 26}, mutedStyle);
+
+        minStarsField.updateWidth(panelContentWidth);
+        minStarsField.render(canvas, {x, 27});
+
+        // Forks
+        canvas.drawUTF8("FORKS MIN.", {x, 31}, mutedStyle);
+
+        minForksField.updateWidth(panelContentWidth);
+        minForksField.render(canvas, {x, 32});
+
+        // Ordenamiento
+        canvas.drawUTF8("ORDENAR POR", {x, 36}, mutedStyle);
+
+        starsSortButton.updatePosition({x, 37});
+        forksSortButton.updatePosition({x + 9, 37});
+        dateSortButton.updatePosition({x + 18, 37});
+
+        starsSortButton.render(canvas);
+        forksSortButton.render(canvas);
+        dateSortButton.render(canvas);
+    }
+
+    void updateButtonStyles()
+    {
+        ANSI::Style normal = inactiveStyle;
+        ANSI::Style active = activeStyle;
+
+        const RepositoryVisibility visibility = homeVM.getVisibilityFilter();
+
+        allVisibilityButton.setStyles(
+            visibility == RepositoryVisibility::All ? active : normal,
+            hoverStyle
+        );
+
+        publicVisibilityButton.setStyles(
+            visibility == RepositoryVisibility::Public ? active : normal,
+            hoverStyle
+        );
+
+        privateVisibilityButton.setStyles(
+            visibility == RepositoryVisibility::Private ? active : normal,
+            hoverStyle
+        );
+
+        const RepositorySort sort = homeVM.getSortOrder();
+
+        starsSortButton.setStyles(
+            sort == RepositorySort::Stars ? active : normal,
+            hoverStyle
+        );
+
+        forksSortButton.setStyles(
+            sort == RepositorySort::Forks ? active : normal,
+            hoverStyle
+        );
+
+        dateSortButton.setStyles(
+            sort == RepositorySort::CreationDate ? active : normal,
+            hoverStyle
+        );
     }
 
 public:
     HomeView()
+        : searchField("repositorySearch", "Buscar por nombre o palabras clave...", 64, 50),
+          userField("userSearch", "Buscar username...", 32, 30),
+          minStarsField("minStars", "0", 9, 30),
+          minForksField("minForks", "0", 9, 30)
     {
         frameStyle.foreground = ANSI::Color::BrightBlack;
 
-        sidebarStyle.foreground = ANSI::Color::BrightBlack;
-
-        logoStyle.foreground = ANSI::Color::BrightMagenta;
-        logoStyle.bold = true;
+        panelStyle.foreground = ANSI::Color::BrightBlack;
 
         titleStyle.foreground = ANSI::Color::BrightWhite;
         titleStyle.bold = true;
 
-        subtitleStyle.foreground = ANSI::Color::White;
+        subtitleStyle.foreground = ANSI::Color::BrightBlack;
 
         textStyle.foreground = ANSI::Color::White;
 
         mutedStyle.foreground = ANSI::Color::BrightBlack;
 
-        dimStyle.foreground = ANSI::Color::BrightBlack;
-        dimStyle.dim = true;
-
-        accentStyle.foreground = ANSI::Color::BrightMagenta;
+        accentStyle.foreground = ANSI::Color::BrightGreen;
         accentStyle.bold = true;
 
-        statusStyle.foreground = ANSI::Color::Green;
-        statusStyle.bold = true;
+        selectedStyle.foreground = ANSI::Color::Green;
+        selectedStyle.bold = true;
 
-        footerStyle.foreground = ANSI::Color::BrightBlack;
+        activeStyle.foreground = ANSI::Color::Black;
+        activeStyle.background = ANSI::Background::Green;
+        activeStyle.bold = true;
 
-        ANSI::Style navigationNormal;
-        navigationNormal.foreground = ANSI::Color::White;
-        navigationNormal.background = ANSI::Background::Default;
+        inactiveStyle.foreground = ANSI::Color::White;
+        inactiveStyle.background = ANSI::Background::Black;
 
-        ANSI::Style navigationHover;
-        navigationHover.foreground = ANSI::Color::BrightWhite;
-        navigationHover.background = ANSI::Background::Magenta;
-        navigationHover.bold = true;
+        hoverStyle.foreground = ANSI::Color::BrightWhite;
+        hoverStyle.background = ANSI::Background::Green;
+        hoverStyle.bold = true;
 
-        profileButton = Button("◉  Perfil", { 5, 17 }, navigationNormal, navigationHover);
-        createRepositoryButton = Button("+  Nuevo repo", { 5, 21 }, navigationNormal, navigationHover);
-        logoutButton = Button("←  Cerrar sesion", { 5, 25 }, navigationNormal, navigationHover);
+        ANSI::Style normal;
+        normal.foreground = ANSI::Color::White;
+        normal.background = ANSI::Background::Black;
+
+        ANSI::Style hover;
+        hover.foreground = ANSI::Color::Black;
+        hover.background = ANSI::Background::Green;
+        hover.bold = true;
+
+        allVisibilityButton = Button("Todos", {0, 0}, normal, hover);
+        publicVisibilityButton = Button("Publico", {0, 0}, normal, hover);
+        privateVisibilityButton = Button("Privado", {0, 0}, normal, hover);
+
+        starsSortButton = Button("★ Stars", {0, 0}, normal, hover);
+        forksSortButton = Button("⑂ Forks", {0, 0}, normal, hover);
+        dateSortButton = Button("Fecha", {0, 0}, normal, hover);
+
+        clearUserButton = Button("X", {0, 0}, normal, hover);
+
+        updateButtonStyles();
     }
 
     void render(Canvas& canvas)
     {
         const Layout layout = getLayout(canvas);
 
+        if (layout.width < 60 || layout.height < 20)
+        {
+            canvas.drawUTF8("La ventana es demasiado pequena", {2, 2}, accentStyle);
+            return;
+        }
+
+        if (linksVersion != homeVM.getVersion())
+        {
+            updateRepositoryLinks();
+        }
+
+        updateUserSuggestionLinks();
+        updateButtonStyles();
+
         drawFrame(canvas, layout);
-        drawSidebar(canvas, layout);
         drawHeader(canvas, layout);
+        drawSearchBar(canvas, layout);
         drawRepositories(canvas, layout);
+        drawSidebar(canvas, layout);
+
+        const string footer = "GITHUB CONSOLE  |  Explorador de repositorios";
+
+        canvas.drawUTF8(
+            footer,
+            {3, layout.footerY},
+            mutedStyle
+        );
     }
 
     void handle(const Event& event, NavigationStack& ns)
     {
-        // Los callbacks solo marcan banderas. La accion se ejecuta despues,
-        // y es lo ultimo que toca `this` (la vista puede ser reemplazada).
-        bool goProfile = false;
-        bool goCreateRepository = false;
-        bool logout = false;
         bool openRepository = false;
-        string repositoryToOpen;
+        uint64_t repositoryToOpen = 0;
 
-        profileButton.onClick(event, [&goProfile]() { goProfile = true; });
-        createRepositoryButton.onClick(event, [&goCreateRepository]() { goCreateRepository = true; });
-        logoutButton.onClick(event, [&logout]() { logout = true; });
+        bool selectUser = false;
+        uint64_t userToSelect = 0;
 
+        bool clearUser = false;
+
+        bool setAllVisibility = false;
+        bool setPublicVisibility = false;
+        bool setPrivateVisibility = false;
+
+        bool setStarsSort = false;
+        bool setForksSort = false;
+        bool setDateSort = false;
+
+        // Foco de los campos
+        if (event.type == EventType::MouseDown)
+        {
+            const Point mousePosition(event.mouseX, event.mouseY);
+
+            if (searchField.contains(mousePosition))
+            {
+                searchField.focus();
+                userField.blur();
+                minStarsField.blur();
+                minForksField.blur();
+            }
+            else if (userField.contains(mousePosition))
+            {
+                userField.focus();
+                searchField.blur();
+                minStarsField.blur();
+                minForksField.blur();
+            }
+            else if (minStarsField.contains(mousePosition))
+            {
+                minStarsField.focus();
+                searchField.blur();
+                userField.blur();
+                minForksField.blur();
+            }
+            else if (minForksField.contains(mousePosition))
+            {
+                minForksField.focus();
+                searchField.blur();
+                userField.blur();
+                minStarsField.blur();
+            }
+            else
+            {
+                searchField.blur();
+                userField.blur();
+                minStarsField.blur();
+                minForksField.blur();
+            }
+        }
+
+        // Búsqueda principal
+        searchField.handle(event);
+        homeVM.setSearchQuery(searchField.getValue());
+
+        // Búsqueda de usuarios
+        userField.handle(event);
+        homeVM.setUserSearchQuery(userField.getValue());
+
+        // Filtros numéricos
+        minStarsField.handle(event);
+        homeVM.setMinStars(parseNumber(minStarsField.getValue()));
+
+        minForksField.handle(event);
+        homeVM.setMinForks(parseNumber(minForksField.getValue()));
+
+        // Botones de visibilidad
+        allVisibilityButton.onClick(event, [&setAllVisibility]()
+        {
+            setAllVisibility = true;
+        });
+
+        publicVisibilityButton.onClick(event, [&setPublicVisibility]()
+        {
+            setPublicVisibility = true;
+        });
+
+        privateVisibilityButton.onClick(event, [&setPrivateVisibility]()
+        {
+            setPrivateVisibility = true;
+        });
+
+        // Botones de ordenamiento
+        starsSortButton.onClick(event, [&setStarsSort]()
+        {
+            setStarsSort = true;
+        });
+
+        forksSortButton.onClick(event, [&setForksSort]()
+        {
+            setForksSort = true;
+        });
+
+        dateSortButton.onClick(event, [&setDateSort]()
+        {
+            setDateSort = true;
+        });
+
+        // Quitar usuario seleccionado
+        clearUserButton.onClick(event, [&clearUser]()
+        {
+            clearUser = true;
+        });
+
+        // Selección de repositorios
         for (Link& repositoryLink : repositoryLinks)
         {
-            repositoryLink.handle(event, [&openRepository, &repositoryToOpen](const string& repositoryId)
+            repositoryLink.handle(event, [&openRepository, &repositoryToOpen](const string& id)
+            {
+                if (const auto parsedId = parseId(id))
                 {
                     openRepository = true;
-                    repositoryToOpen = repositoryId;
-                });
+                    repositoryToOpen = *parsedId;
+                }
+            });
         }
 
-        if (goProfile)
+        // Selección de sugerencias
+        for (Link& suggestionLink : userSuggestionLinks)
         {
-            ns.push(ProfileView());
-            return;
+            suggestionLink.handle(event, [&selectUser, &userToSelect](const string& id)
+            {
+                if (const auto parsedId = parseId(id))
+                {
+                    selectUser = true;
+                    userToSelect = *parsedId;
+                }
+            });
         }
 
-        if (goCreateRepository)
+        // Aplicar filtros
+        if (setAllVisibility)
         {
-            ns.push(CreateRepositoryView());
-            return;
+            homeVM.setVisibilityFilter(RepositoryVisibility::All);
+        }
+
+        if (setPublicVisibility)
+        {
+            homeVM.setVisibilityFilter(RepositoryVisibility::Public);
+        }
+
+        if (setPrivateVisibility)
+        {
+            homeVM.setVisibilityFilter(RepositoryVisibility::Private);
+        }
+
+        if (setStarsSort)
+        {
+            homeVM.setSortOrder(RepositorySort::Stars);
+        }
+
+        if (setForksSort)
+        {
+            homeVM.setSortOrder(RepositorySort::Forks);
+        }
+
+        if (setDateSort)
+        {
+            homeVM.setSortOrder(RepositorySort::CreationDate);
+        }
+
+        if (clearUser)
+        {
+            homeVM.clearSelectedUser();
+        }
+
+        if (selectUser)
+        {
+            const vector<UserEntity>& suggestions = homeVM.getUserSuggestions();
+
+            for (const UserEntity& user : suggestions)
+            {
+                if (user.id == userToSelect)
+                {
+                    homeVM.selectUser(user);
+                    userField.setValue("");
+                    userField.blur();
+                    break;
+                }
+            }
         }
 
         if (openRepository)
         {
-            ns.push(RepositoryView(repositoryToOpen));
-            return;
-        }
-
-        if (logout)
-        {
-            SessionService::instance().revoke();
+            // ns.push(RepositoryView(repositoryToOpen));
             return;
         }
     }
