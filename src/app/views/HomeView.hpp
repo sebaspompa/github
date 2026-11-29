@@ -18,7 +18,7 @@
 #include "src/engine/navigation/NavigationStack.hpp"
 
 // Vistas
-// #include "src/app/views/RepositoryView.hpp"
+#include "src/app/views/RepositoryView.hpp"
 
 using std::string;
 using std::vector;
@@ -764,7 +764,7 @@ public:
 
         if (openRepository)
         {
-            // ns.push(RepositoryView(repositoryToOpen));
+            ns.push(RepositoryView(repositoryToOpen));
             return;
         }
     }
