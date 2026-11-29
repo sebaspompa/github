@@ -1,71 +1,69 @@
 #pragma once
+
 #include <string>
 #include <vector>
+#include <optional>
+#include <stdexcept>
+#include <cstdint>
 
 #include "src/app/services/SessionService.hpp"
 #include "src/app/services/RepositoryService.hpp"
 #include "src/data_structures/LinkedList.hpp"
 #include "src/data_structures/Queue.hpp"
 
-using std::vector;
+using std::optional;
+using std::runtime_error;
 using std::string;
-
-
-struct IssueQuery
-{
-    bool filterPriority = false;
-    Issue::Priority priority = Issue::Priority::High;
-
-    bool filterState = false;
-    Issue::State state = Issue::State::Open;
-
-    bool sortByPriority = false;
-    bool ascending = false;
-};
-
-struct PullRequestQuery
-{
-    bool filterPriority = false;
-    PullRequest::Priority priority = PullRequest::Priority::High;
-
-    bool filterState = false;
-    PullRequest::State state = PullRequest::State::Open;
-
-    bool sortByPriority = false;
-    bool ascending = false;
-};
+using std::vector;
 
 struct RepositoryViewModel
 {
 private:
-    string userId;
-    string repositoryId;
+    uint64_t userId;
+    uint64_t repositoryId;
     RepositoryService repositoryService;
     vector<string> pathNavigation;
 
-    LinkedList<Issue> issues;
-    Queue<PullRequest> pullRequests;
+    LinkedList<IssueEntity> issues;
+    Queue<PullRequestEntity> pullRequests;
+
+private:
+    uint64_t findBranchIdByName(const string &branchName) const
+    {
+        for (const BranchEntity &branch : repositoryService.branches())
+        {
+            if (branch.name == branchName)
+            {
+                return branch.id;
+            }
+        }
+
+        throw runtime_error("No se encontró la rama: " + branchName);
+    }
 
 public:
-    RepositoryViewModel(const string &repositoryId) : userId( SessionService::instance().session() ), repositoryId(repositoryId), repositoryService(userId, repositoryId)
+    RepositoryViewModel(uint64_t repositoryId)
+        : userId(SessionService::instance().session()),
+          repositoryId(repositoryId),
+          repositoryService(userId, repositoryId)
     {
         loadIssues();
+        loadPRs();
     }
+
+    // --- Explorador de Archivos ---
 
     vector<Entry> getEntries() const
     {
         vector<Entry> entries = repositoryService.entries(pathNavigation);
 
-        if (pathNavigation.size() > 0)
+        if (!pathNavigation.empty())
         {
             entries.push_back(
-                {
-                    "..",
-                    Entry::Type::Directory
-                }
-            );
+                {"..",
+                 Entry::Type::Directory});
         }
-        
+
         return entries;
     }
 
@@ -73,7 +71,10 @@ public:
     {
         if (entryName == "..")
         {
-            pathNavigation.pop_back();
+            if (!pathNavigation.empty())
+            {
+                pathNavigation.pop_back();
+            }
             return;
         }
 
@@ -85,7 +86,6 @@ public:
         switch (type)
         {
         case Entry::Type::Directory:
-
             pathNavigation.push_back(entryName);
             break;
 
@@ -93,16 +93,6 @@ public:
             repositoryService.openFile(fullPath);
             break;
         }
-    }
-
-    vector<Branch> getBranches()
-    {
-        return repositoryService.branches();
-    }
-
-    void switchBranch(const string &branchName)
-    {
-        repositoryService.changeBranchTo(branchName);
     }
 
     void createDirectory(const string &name) const
@@ -115,190 +105,116 @@ public:
         repositoryService.createFile(name, pathNavigation);
     }
 
+    // --- Ramas y Commits ---
+
+    vector<BranchEntity> getBranches() const
+    {
+        return repositoryService.branches();
+    }
+
+    void switchBranch(const string &branchName)
+    {
+        repositoryService.changeBranchTo(branchName);
+    }
+
     void createBranch(const string &name)
     {
         repositoryService.createBranch(name);
     }
 
+    vector<CommitEntity> getCommits() const
+    {
+        return repositoryService.getLog();
+    }
+
+    Log commitsByTitle(bool ascending)
+    {
+        return repositoryService.commitsByTitle(ascending);
+    }
+
+    Log getLog() const
+    {
+        return repositoryService.getLog();
+    }
+
+    void createCommit(const string &title)
+    {
+        repositoryService.createCommit(title);
+    }
+
+    // --- Issues ---
+
     void loadIssues()
     {
         repositoryService.loadIssues(
-            [this](const Issue &issue)
+            [this](const IssueEntity &issue)
             {
                 issues.append(issue);
-            }
-        );
+            });
     }
+
+    vector<IssueEntity> getIssues() const
+    {
+        return repositoryService.getIssues();
+    }
+
+    void createIssue(const string &title, const string &description, int priority)
+    {
+        IssueEntity created = repositoryService.createIssue(title, description, priority);
+        issues.append(created);
+    }
+
+    // --- Pull Requests ---
 
     void loadPRs()
     {
         repositoryService.loadPullRequests(
-            [this](const PullRequest &pr)
+            [this](const PullRequestEntity &pr)
             {
                 pullRequests.enqueue(pr);
-            }
-        );
-    }
-
-    vector<Issue> getIssues(const IssueQuery &query)
-    {
-        vector<Issue> result;
-        LinkedList<Issue> _result;
-
-        repositoryService.loadIssues(
-            [&_result](const Issue &issue)
-            {
-                _result.append(issue);
-            }
-        );
-
-        // Filtro
-        if (query.filterPriority)
-        {
-            _result = _result.filter(
-                [&query](const Issue &issue)
-                {
-                    if (issue.priority == query.priority)
-                    {
-                        return true;
-                    }
-                    return false;
-                }
-            );
-        }
-        
-        if (query.filterState)
-        {
-            _result = _result.filter(
-                [&query](const Issue &issue)
-                {
-                    if (issue.state == query.state)
-                    {
-                        return true;
-                    }
-                    return false;
-                }
-            );
-        }
-        
-        // Ordenamiento
-        if (query.sortByPriority)
-        {
-            if (query.ascending)
-            {
-                _result.sort(
-                    [](Issue a, Issue b)
-                    {
-                        return static_cast<int>(a.priority) > static_cast<int>(b.priority);
-                    }
-                );
-            }
-            else
-            {
-                _result.sort(
-                    [](Issue a, Issue b)
-                    {
-                        return static_cast<int>(a.priority) < static_cast<int>(b.priority);
-                    }
-                );
-            }
-        }
-
-        _result.forEach(
-            [&result](Issue issue)
-            {
-                result.push_back(issue);
-            }
-        );
-
-        return result;
-    }
-
-    void createIssue(const string &title, const string &description, Issue::Priority priority)
-    {
-        repositoryService.createIssue(title, description, priority);
-    }
-
-    vector<PullRequest> getPullRequests(const PullRequestQuery &query)
-    {
-        vector<PullRequest> result;
-        LinkedList<PullRequest> _result;
-
-        repositoryService.loadPullRequests(
-            [&_result](const PullRequest &issue)
-            {
-                _result.append(issue);
             });
-
-        // Filtro
-        if (query.filterPriority)
-        {
-            _result = _result.filter(
-                [&query](const PullRequest &issue)
-                {
-                    if (issue.priority == query.priority)
-                    {
-                        return true;
-                    }
-                    return false;
-                });
-        }
-
-        if (query.filterState)
-        {
-            _result = _result.filter(
-                [&query](const PullRequest &issue)
-                {
-                    if (issue.state == query.state)
-                    {
-                        return true;
-                    }
-                    return false;
-                });
-        }
-
-        // Ordenamiento
-        if (query.sortByPriority)
-        {
-            if (query.ascending)
-            {
-                _result.sort(
-                    [](PullRequest a, PullRequest b)
-                    {
-                        return static_cast<int>(a.priority) > static_cast<int>(b.priority);
-                    });
-            }
-            else
-            {
-                _result.sort(
-                    [](PullRequest a, PullRequest b)
-                    {
-                        return static_cast<int>(a.priority) < static_cast<int>(b.priority);
-                    });
-            }
-        }
-
-        _result.forEach(
-            [&result](PullRequest issue)
-            {
-                result.push_back(issue);
-            });
-
-        return result;
     }
 
-    Log getLog()
+    vector<PullRequestEntity> getPullRequests() const
     {
-        return repositoryService.getLog();
-    }
-    
-    void createCommit(const string &title, const string &description)
-    {
-        repositoryService.createCommit(title, description);
+        return repositoryService.getPullRequests();
     }
 
-    void createPullRequest(const string &title, const string &description, const string &sourceBranchName, const string &targetBranchName, PullRequest::Priority priority)
+    void createPullRequest(
+        const string &title,
+        const string &description,
+        const string &sourceBranchName,
+        const string &targetBranchName,
+        int priority)
     {
-        repositoryService.createPullRequest(title, description, sourceBranchName, targetBranchName, priority, PullRequest::State::Open);
+        uint64_t sourceBranchId = findBranchIdByName(sourceBranchName);
+        uint64_t targetBranchId = findBranchIdByName(targetBranchName);
+
+        PullRequestEntity created = repositoryService.createPullRequest(
+            title,
+            description,
+            sourceBranchId,
+            targetBranchId,
+            priority);
+
+        pullRequests.enqueue(created);
+    }
+
+    // --- Discussions ---
+
+    vector<DiscussionEntity> getDiscussions() const
+    {
+        return repositoryService.getDiscussions();
+    }
+
+    void createDiscussion(const string &content, const Date &publishDate)
+    {
+        repositoryService.createDiscussion(userId, content, publishDate);
+    }
+
+    string getAuthorName(uint64_t authorId) const
+    {
+        auto user = Database::instance().userRepository.findById(authorId);
+        return user ? user->name : "UNKNOWN";
     }
 };
