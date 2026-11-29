@@ -1,208 +1,528 @@
 #pragma once
-
+#include <functional>
 #include <optional>
-#include <stdexcept>
 
 using std::optional;
-using std::nullopt;
+using std::function;
+using UInt = unsigned int;
 
-#include "src/data_structures/Hash/HashTable.hpp"
-
-// *** Key: string ***
-template <typename Key, typename Value>
-class Dictionary
+template <typename T>
+class DoublyLinkedList
 {
-private:
-    static constexpr size_t initialSize = 121;
-
-    HashTable<Key, Value> hashTable;
-
-    // Iterador para acceder, por referencia, a todos los pares `key-value` del diccionario.
-    class const_iterator
+public:
+    struct Node
     {
-    public:
-        using BucketIt = typename vector<list<Element<Key, Value>>>::const_iterator;
-        using ListIt = typename list<Element<Key, Value>>::const_iterator;
+        T data;
+        Node* next;
+        Node* prev;
 
-        const_iterator(BucketIt bIt, BucketIt bEnd)
-            : bucketIt(bIt), bucketEnd(bEnd)
-        {
-            advanceToNextNonEmpty();
-        }
-
-        const Element<Key, Value> &operator*() const
-        {
-            return *listIt;
-        }
-
-        const_iterator &operator++()
-        {
-            ++listIt;
-            if (listIt == bucketIt->end())
-            {
-                ++bucketIt;
-                advanceToNextNonEmpty();
-            }
-            return *this;
-        }
-
-        bool operator!=(const const_iterator &other) const
-        {
-            return bucketIt != other.bucketIt || (bucketIt != bucketEnd && listIt != other.listIt);
-        }
-
-        const Element<Key, Value> *operator->() const
-        {
-            return &(*listIt);
-        }
-
-    private:
-        BucketIt bucketIt, bucketEnd;
-        ListIt listIt;
-
-        void advanceToNextNonEmpty()
-        {
-            while (bucketIt != bucketEnd && bucketIt->empty())
-            {
-                ++bucketIt;
-            }
-            if (bucketIt != bucketEnd)
-            {
-                listIt = bucketIt->begin();
-            }
-        }
+        Node(T data, Node* next = nullptr, Node* prev = nullptr) : data(data), next(next), prev(prev) {}
     };
 
+private:
+    Node* head;
+    Node* tail;
+    UInt _length;
+
+    void _forEachFromLast(Node* node, function<void(T&)>& closure)
+    {
+        if (!node)
+        {
+            return;
+        }
+
+        closure(node->data);
+
+        _forEachFromLast(node->prev, closure);
+    }
+
+    static bool ascending(const T& a, const T& b)
+    {
+        return a > b;
+    }
+
+    void rebuildLinks()
+    {
+        Node* previous = nullptr;
+        Node* current = head;
+
+        while (current != nullptr)
+        {
+            current->prev = previous;
+            previous = current;
+            current = current->next;
+        }
+
+        tail = previous;
+    }
+
 public:
-    // Crea un diccionario vacio. 
-    Dictionary() : hashTable(initialSize) {}
+    DoublyLinkedList() : head(nullptr), tail(nullptr), _length(0) {}
 
-    // Crea un diccionario a partir de pares `key-value`.
-    Dictionary(const vector<Element<Key, Value>> &values) : hashTable(values) {}
-
-    // Crea un diccionario a partir de claves y con un valor por defecto.
-    Dictionary(const vector<Key> &keys, const Value &defaultValue) : hashTable(keys, defaultValue) {}
-
-    void add(const Key &key, const Value &value)
+    ~DoublyLinkedList()
     {
-        if (!hashTable.insert(key, value))
+        Node* tmp = head;
+        while (tmp != nullptr)
         {
-            throw std::invalid_argument("La clave ya existe en el diccionario");
+            head = head->next;
+            delete tmp;
+            tmp = head;
         }
     }
 
-    void set(const Key &key, const Value &value)
+    DoublyLinkedList(const DoublyLinkedList&) = delete;
+
+    DoublyLinkedList& operator=(const DoublyLinkedList&) = delete;
+
+    DoublyLinkedList(DoublyLinkedList&& other) noexcept
+        : head(other.head), tail(other.tail), _length(other._length)
     {
-        if (!hashTable.update(key, value))
+        other.head = nullptr;
+        other.tail = nullptr;
+        other._length = 0;
+    }
+
+    DoublyLinkedList& operator=(DoublyLinkedList&& other) noexcept
+    {
+        if (this != &other)
         {
-            if(!hashTable.insert(key, value))
+            while (head != nullptr)
             {
-                throw std::runtime_error("Error al insertar o actualizar el elemento");
+                Node* tmp = head;
+                head = head->next;
+                delete tmp;
             }
-        }
-    }
 
-    void remove(const Key &key)
-    {
-        if(!hashTable.erase(key))
-        {
-            throw std::runtime_error("Error al eliminar el elemento");
-        }
-    }
+            head = other.head;
+            tail = other.tail;
+            _length = other._length;
 
-    bool contains(const Key &key) const
-    {
-        return hashTable.contains(key);
-    }
-
-    optional<Value> get(const Key &key) const
-    {
-        const Value *ptr = hashTable.find(key);
-
-        if (ptr == nullptr)
-        {
-            return nullopt;
+            other.head = nullptr;
+            other.tail = nullptr;
+            other._length = 0;
         }
 
-        return *ptr;
+        return *this;
     }
 
-    optional<Element<Key, Value>> pop()
+    UInt length() const
     {
-        auto it = begin();
-        if (it == end())
-        {
-            return nullopt;
-        }
-
-        Element<Key, Value> extracted = *it;
-        hashTable.erase(extracted.key);
-
-        return extracted;
-    }
-
-    size_t count() const
-    {
-        return hashTable.getSize();
+        return _length;
     }
 
     bool isEmpty() const
     {
-        return hashTable.getSize() == 0;
+        return _length == 0;
     }
 
-    // Retorna una copia de todos los pares `key-value` del diccionario.
-    vector<Element<Key, Value>> items() const
+    void append(T data, UInt atPosition)
     {
-        vector<Element<Key, Value>> _items;
-        _items.reserve(count());
-
-        for (const auto &element : *this)
+        if (atPosition > _length)
         {
-            _items.push_back(element);
+            return;
         }
-        return _items;
+
+        if (atPosition == 0)
+        {
+            Node* newNode = new Node(data, head);
+
+            if (head)
+                head->prev = newNode;
+
+            head = newNode;
+
+            if (_length == 0)
+                tail = head;
+
+            _length++;
+        }
+        else if (atPosition == _length)
+        {
+            Node* newNode = new Node(data, nullptr, tail);
+
+            if (tail)
+                tail->next = newNode;
+
+            tail = newNode;
+
+            if (_length == 0)
+                head = tail;
+
+            _length++;
+        }
+        else
+        {
+            Node* tmp = head;
+
+            for (UInt i = 1; i < atPosition; i++)
+            {
+                tmp = tmp->next;
+            }
+
+            Node* newNode = new Node(data, tmp->next, tmp);
+            tmp->next = newNode;
+
+            if (newNode->next)
+                newNode->next->prev = newNode;
+
+            _length++;
+        }
+    }
+
+    void append(T data)
+    {
+        append(data, _length);
+    }
+
+    void replace(T newContent, UInt atPosition)
+    {
+        if (atPosition >= _length)
+            return;
+
+        Node* tmp = head;
+
+        for (UInt i = 0; i < atPosition; i++)
+        {
+            tmp = tmp->next;
+        }
+
+        tmp->data = newContent;
+    }
+
+    optional<T> remove(UInt atPosition)
+    {
+        if (atPosition >= _length)
+        {
+            return {};
+        }
+
+        Node* tmp = head;
+
+        if (atPosition == 0)
+        {
+            head = head->next;
+
+            if (head)
+                head->prev = nullptr;
+        }
+        else if (atPosition == _length - 1)
+        {
+            tmp = tail;
+            tail = tail->prev;
+
+            if (tail)
+                tail->next = nullptr;
+        }
+        else
+        {
+            for (UInt i = 0; i < atPosition; i++)
+            {
+                tmp = tmp->next;
+            }
+
+            tmp->prev->next = tmp->next;
+
+            if (tmp->next)
+            {
+                tmp->next->prev = tmp->prev;
+            }
+        }
+
+        T value = tmp->data;
+
+        delete tmp;
+        _length--;
+
+        if (_length == 0)
+        {
+            head = nullptr;
+            tail = nullptr;
+        }
+
+        return value;
+    }
+
+    optional<T> removeFirst()
+    {
+        return remove(0);
+    }
+
+    optional<T> removeLast()
+    {
+        return remove(_length - 1);
+    }
+
+    optional<T> firstValue()
+    {
+        return value(0);
+    }
+
+    optional<T> value(UInt atPosition)
+    {
+        if (atPosition < _length)
+        {
+            Node* tmp = head;
+
+            for (UInt i = 0; i < atPosition; i++)
+            {
+                tmp = tmp->next;
+            }
+
+            return tmp->data;
+        }
+
+        return {};
+    }
+
+    optional<T> lastValue()
+    {
+        return value(_length - 1);
+    }
+
+    bool contains(T data)
+    {
+        Node* tmp = head;
+
+        while (tmp != nullptr)
+        {
+            if (tmp->data == data)
+            {
+                return true;
+            }
+
+            tmp = tmp->next;
+        }
+
+        return false;
+    }
+
+    using Comparator = function<bool(const T&, const T&)>;
+
+    void insertionSort(Comparator predicate = &DoublyLinkedList::ascending)
+    {
+        if (!head || !head->next)
+        {
+            return;
+        }
+
+        Node* sorted = nullptr;
+        Node* current = head;
+
+        while (current != nullptr)
+        {
+            Node* next = current->next;
+
+            if (sorted == nullptr || predicate(sorted->data, current->data))
+            {
+                current->next = sorted;
+                sorted = current;
+            }
+            else
+            {
+                Node* scan = sorted;
+                while (scan->next != nullptr && !predicate(scan->next->data, current->data))
+                {
+                    scan = scan->next;
+                }
+
+                current->next = scan->next;
+                scan->next = current;
+            }
+
+            current = next;
+        }
+
+        head = sorted;
+        rebuildLinks();
+    }
+
+    void selectionSort(Comparator predicate = &DoublyLinkedList::ascending)
+    {
+        if (!head || !head->next)
+        {
+            return;
+        }
+
+        Node* sortedHead = nullptr;
+        Node* sortedTail = nullptr;
+
+        while (head != nullptr)
+        {
+            Node* minPrev = nullptr;
+            Node* min = head;
+
+            Node* prev = head;
+            for (Node* cur = head->next; cur != nullptr; prev = cur, cur = cur->next)
+            {
+                if (predicate(min->data, cur->data))
+                {
+                    min = cur;
+                    minPrev = prev;
+                }
+            }
+
+            if (minPrev != nullptr)
+            {
+                minPrev->next = min->next;
+            }
+            else
+            {
+                head = min->next;
+            }
+            min->next = nullptr;
+
+            if (sortedTail != nullptr)
+            {
+                sortedTail->next = min;
+            }
+            else
+            {
+                sortedHead = min;
+            }
+            sortedTail = min;
+        }
+
+        head = sortedHead;
+        rebuildLinks();
+    }
+
+    void bubbleSort(Comparator predicate = &DoublyLinkedList::ascending)
+    {
+        if (!head || !head->next)
+        {
+            return;
+        }
+
+        Node* limit = nullptr;
+        bool swapped;
+
+        do
+        {
+            swapped = false;
+            Node* previous = nullptr;
+            Node* current = head;
+
+            while (current->next != limit)
+            {
+                Node* next = current->next;
+
+                if (predicate(current->data, next->data))
+                {
+                    current->next = next->next;
+                    next->next = current;
+
+                    if (previous)
+                    {
+                        previous->next = next;
+                    }
+                    else
+                    {
+                        head = next;
+                    }
+
+                    previous = next;
+                    swapped = true;
+                }
+                else
+                {
+                    previous = current;
+                    current = next;
+                }
+            }
+
+            limit = current;
+        } while (swapped);
+
+        rebuildLinks();
+    }
+
+    void mergeSort(Comparator predicate = &DoublyLinkedList::ascending)
+    {
+        if (!head || !head->next)
+        {
+            return;
+        }
+
+        head = _mergeSort(head, predicate);
+        rebuildLinks();
+    }
+
+private:
+    static Node* _merge(Node* left, Node* right, const Comparator& predicate)
+    {
+        Node* result = nullptr;
+        Node** last = &result;
+
+        while (left != nullptr && right != nullptr)
+        {
+            if (predicate(left->data, right->data))
+            {
+                *last = right;
+                right = right->next;
+            }
+            else
+            {
+                *last = left;
+                left = left->next;
+            }
+            last = &(*last)->next;
+        }
+
+        *last = (left != nullptr) ? left : right;
+        return result;
+    }
+
+    static Node* _mergeSort(Node* node, const Comparator& predicate)
+    {
+        if (node == nullptr || node->next == nullptr)
+        {
+            return node;
+        }
+
+        Node* slow = node;
+        Node* fast = node->next;
+        while (fast != nullptr && fast->next != nullptr)
+        {
+            slow = slow->next;
+            fast = fast->next->next;
+        }
+
+        Node* right = slow->next;
+        slow->next = nullptr;
+
+        Node* sortedLeft = _mergeSort(node, predicate);
+        Node* sortedRight = _mergeSort(right, predicate);
+
+        return _merge(sortedLeft, sortedRight, predicate);
+    }
+
+public:
+    void sort(Comparator predicate = &DoublyLinkedList::ascending)
+    {
+        mergeSort(predicate);
+    }
+
+    void forEach(function<void(T&)> closure)
+    {
+        for (Node* node = head; node != nullptr; node = node->next)
+        {
+            closure(node->data);
+        }
+    }
+
+    void forEachFromLast(function<void(T&)> closure)
+    {
+        _forEachFromLast(tail, closure);
     }
 
     void clear()
     {
-        hashTable.removeAll();
-    }
-
-    const_iterator begin() const
-    {
-        const auto &buckets = hashTable.elements();
-        return const_iterator(buckets.begin(), buckets.end());
-    }
-
-    const_iterator end() const
-    {
-        const auto &buckets = hashTable.elements();
-        return const_iterator(buckets.end(), buckets.end());
-    }
-
-    Value &operator[](const Key &key)
-    {
-        Value *ptr = hashTable.find(key);
-
-        if (ptr == nullptr)
+        Node* tmp = head;
+        while (tmp != nullptr)
         {
-            hashTable.insert(key, Value{});
-            ptr = hashTable.find(key);
+            head = head->next;
+            delete tmp;
+            tmp = head;
         }
-
-        return *ptr;
-    }
-
-    const Value &operator[](const Key &key) const
-    {
-        const Value *ptr = hashTable.find(key);
-
-        if (ptr == nullptr)
-        {
-            throw std::out_of_range("La clave no existe en el diccionario");
-        }
-
-        return *ptr;
     }
 };
