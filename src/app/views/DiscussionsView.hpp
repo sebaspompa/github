@@ -14,6 +14,9 @@
 #include "src/engine/input/Event.hpp"
 #include "src/engine/navigation/NavigationStack.hpp"
 
+// Views
+#include "src/app/views/DiscussionView.hpp"
+
 using std::string;
 using std::vector;
 using std::uint64_t;
@@ -420,7 +423,7 @@ public:
 
         if (openDiscussion)
         {
-            // ns.push(DiscussionView(discussionToOpen));
+            ns.push(DiscussionView(discussionToOpen));
         }
     }
 };
