@@ -17,6 +17,7 @@
 // Vistas
 #include "src/app/views/CommitsView.hpp"
 #include "src/app/views/IssuesView.hpp"
+#include "src/app/views/PullRequestsView.hpp"
 
 using std::string;
 using std::vector;
@@ -521,7 +522,7 @@ public:
 
         if (openPullRequests)
         {
-            // ns.push(PullRequestsView(repositoryVM.getRepository().id));
+            ns.push(PullRequestsView(repositoryVM.getRepository().id));
         }
 
         if (openIssues)
