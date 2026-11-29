@@ -5,7 +5,7 @@
 #include <cstdint>
 
 #include "src/app/repositories/FileStorage.hpp"
-#include "src/data_structures/Dictionary.hpp"
+#include "src/data_structures/Stack.hpp"
 #include "src/app/models/Date.hpp"
 
 using std::optional;
@@ -38,8 +38,7 @@ private:
 
     const string filePath;
 
-    // DB principal indexado por id de la noticia
-    Dictionary<uint64_t, NewsEntity> newsById;
+    Stack<NewsEntity> newsStack;
 
 private:
     void load()
@@ -56,7 +55,7 @@ private:
             news.publishDate.month = std::stoi(row[MONTH_INDEX]);
             news.publishDate.year = std::stoi(row[YEAR_INDEX]);
 
-            newsById.add(news.id, news);
+            newsStack.push(news);
         });
     }
 
@@ -66,13 +65,13 @@ public:
         load();
     }
 
-    optional<NewsEntity> findById(uint64_t id) const
+    optional<NewsEntity> last()
     {
-        return newsById.get(id);
+        return newsStack.pop();
     }
 
     size_t count() const
     {
-        return newsById.count();
+        return newsStack.length();
     }
 };
