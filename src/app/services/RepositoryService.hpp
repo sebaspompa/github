@@ -1,57 +1,46 @@
 #pragma once
+
+#include <string>
 #include <vector>
-#include <cstdlib>
+#include <optional>
 #include <functional>
-#include <string>
 #include <algorithm>
-#include <cctype>
-
-// DB
-#include <fstream>
-#include <filesystem>
-#include <string>
 #include <stdexcept>
-#include <iostream>
-#include "src/app/utils.hpp"
+#include <filesystem>
+#include <fstream>
+#include <cstdlib>
+#include <cstdint>
+
 #include "src/app/services/Git.hpp"
-#include "src/app/services/RecordFile.hpp"
 #include "src/app/AppContext.hpp"
-#include "src/app/models/Repository.hpp"
 #include "src/app/models/Entry.hpp"
-#include "src/app/models/Issue.hpp"
-#include "src/app/models/PullRequest.hpp"
+#include "src/app/repositories/Database.hpp"
 
-using std::ifstream;
-using std::ofstream;
-using std::runtime_error;
-using std::getline;
-using std::stoi;
 using std::function;
-
-using UInt = unsigned int;
-namespace fs = std::filesystem;
-
-using std::vector;
+using std::ofstream;
+using std::optional;
+using std::runtime_error;
 using std::string;
+using std::vector;
+
+namespace fs = std::filesystem;
 
 struct RepositoryService
 {
 private:
-    const string userId;
-    const string repositoryId;
-    const fs::path projectRootPath = fs::path(PROJECT_ROOT);
-    const fs::path rootPath = projectRootPath / "storage" / "repositories" / userId / repositoryId;
+    const uint64_t userId;
+    const uint64_t repositoryId;
 
-    const fs::path rootPathInfo = projectRootPath / "storage" / "system" / "repositories.txt";
-    const fs::path rootPathIssues = projectRootPath / "storage" / "system" / "issues.txt";
-    const fs::path rootPathPullRequests = projectRootPath / "storage" / "system" / "pull_requests.txt";
-    const char delimiter = '|';
+    const fs::path projectRootPath = fs::path(PROJECT_ROOT);
+    const fs::path rootPath = projectRootPath / "storage" / "repositories" / std::to_string(userId) / std::to_string(repositoryId);
 
     Git git;
 
+private:
     fs::path buildPath(const vector<string> &directoryNav) const
     {
         fs::path path = rootPath;
+
         for (const string &directoryName : directoryNav)
         {
             path /= directoryName;
@@ -60,173 +49,75 @@ private:
         return path;
     }
 
-    string lastLineOf(const string &filePath) const
-    {
-        ifstream file(filePath);
-
-        string line;
-        string _lastLine;
-
-        while (getline(file, line))
-        {
-            if (!line.empty())
-            {
-                _lastLine = line;
-            }
-        }
-
-        file.close();
-        return _lastLine;
-    }
-
     static string toLower(string value)
     {
         std::transform(value.begin(), value.end(), value.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                       [](unsigned char c)
+                       { return static_cast<char>(std::tolower(c)); });
 
         return value;
     }
 
-    static size_t toCount(const string &value)
-    {
-        try
-        {
-            const unsigned long count = std::stoul(value);
-
-            return count > 1000000UL ? 1000000UL : static_cast<size_t>(count);
-        }
-        catch (const std::exception &)
-        {
-            return 0;
-        }
-    }
-
-    // userId|repositoryId|titulo|descripcion|lenguaje|estrellas|forks|visibilidad
-    static Repository repositoryFrom(const vector<string> &data)
-    {
-        Repository repository;
-
-        repository.id = data[1];
-        repository.name = data[2];
-        repository.description = data[3];
-        repository.language = Language{data[4]};
-        repository.stars = vector<Star>(toCount(data[5]));
-        repository.forks = vector<Fork>(toCount(data[6]));
-        repository.visibility = data[7];
-
-        return repository;
-    }
-
 public:
-    RepositoryService(const string &userId, const string &repositoryId) : userId(userId), repositoryId(repositoryId), git(repositoryId) {}
-
-    // Convierte "id;userId;fecha,id;userId;fecha" en un vector de Star o Fork
-    template <typename T>
-    static vector<T> parseItems(const string &field)
+    RepositoryService(uint64_t userId, uint64_t repositoryId)
+        : userId(userId),
+          repositoryId(repositoryId),
+          git(
+              repositoryId,
+              Database::instance().branchRepository,
+              Database::instance().commitRepository)
     {
-        vector<T> items;
-
-        if (field.empty())
-        {
-            return items;
-        }
-
-        for (const string &entry : split(field, ','))
-        {
-            vector<string> parts = split(entry, ';');
-
-            if (parts.size() < 3)
-            {
-                continue;
-            }
-
-            items.push_back({parts[0], parts[1], parts[2]});
-        }
-
-        return items;
     }
 
-    // CAMBIADO: ahora lee el formato
-    // userId|repositoryId|titulo|descripcion|lenguaje|estrellas|forks|visibilidad
-    static vector<Repository> repositoriesOf(const string &userId)
+    // --- Repositorios ---
+
+    static vector<RepositoryEntity> repositoriesOf(uint64_t userId)
     {
-        ifstream file(fs::path(PROJECT_ROOT) / "storage" / "system" / "repositories.txt");
-
-        if (!file)
-        {
-            throw runtime_error("No se pudo abrir el archivo de los repositorios.");
-        }
-
-        vector<Repository> repositories;
-
-        string line;
-        while (getline(file, line))
-        {
-            while (!line.empty() && (line.back() == '\r' || line.back() == '\n'))
-            {
-                line.pop_back();
-            }
-
-            if (line.empty())
-            {
-                continue;
-            }
-
-            vector<string> data = split(line, '|');
-
-            // Evita acceder fuera de rango si la linea esta incompleta
-            if (data.size() < 8)
-            {
-                continue;
-            }
-
-            if (data[0] == userId)
-            {
-                repositories.push_back(repositoryFrom(data));
-            }
-        }
-
-        return repositories;
+        return Database::instance().repositoryRepository.findByUserId(userId);
     }
 
-    static Repository create(const string &userId, const string &name, const string &description, const string &language, const string &visibility)
+    static RepositoryEntity create(
+        uint64_t userId,
+        const string &name,
+        const string &about,
+        uint64_t languageId,
+        bool isPublic)
     {
-        const vector<vector<string>> records = RecordFile::readIfExists("repositories.txt", 8, false);
+        auto &repositoryRepo = Database::instance().repositoryRepository;
+        vector<RepositoryEntity> userRepos = repositoryRepo.findByUserId(userId);
 
-        long nextId = 0;
-
-        for (const vector<string> &record : records)
+        for (const RepositoryEntity &repo : userRepos)
         {
-            if (record[0] == userId && toLower(record[2]) == toLower(name))
+            if (toLower(repo.name) == toLower(name))
             {
                 throw runtime_error("Ya tienes un repositorio con ese nombre.");
             }
-
-            try
-            {
-                const long id = std::stol(record[1]);
-
-                if (id >= nextId)
-                {
-                    nextId = id + 1;
-                }
-            }
-            catch (const std::exception &)
-            {
-            }
         }
 
-        const string newId = std::to_string(nextId);
+        uint64_t nextId = repositoryRepo.count() + 1;
+
+        RepositoryEntity newRepo;
+        newRepo.userId = userId;
+        newRepo.id = nextId;
+        newRepo.name = name;
+        newRepo.about = about;
+        newRepo.languageId = languageId;
+        newRepo.stars = 0;
+        newRepo.forks = 0;
+        newRepo.isPublic = isPublic;
+
+        if (!repositoryRepo.create(newRepo))
+        {
+            throw runtime_error("No se pudo registrar el repositorio.");
+        }
 
         // Carpeta fisica del repositorio: storage/repositories/<userId>/<repositoryId>
-        fs::create_directories(fs::path(PROJECT_ROOT) / "storage" / "repositories" / userId / newId);
+        fs::create_directories(fs::path(PROJECT_ROOT) / "storage" / "repositories" / std::to_string(userId) / std::to_string(nextId));
 
-        const vector<string> record = {userId, newId, name, description, language, "0", "0", visibility};
-
-        RecordFile::append("repositories.txt", record);
-
-        return repositoryFrom(record);
+        return newRepo;
     }
+
+    // --- Explorador de Archivos (Code) ---
 
     vector<Entry> entries(const vector<string> &entryNames) const
     {
@@ -238,8 +129,7 @@ public:
             return entries;
         }
 
-        // Solo observa directorios y archivos.
-        for (const auto& _entry : fs::directory_iterator(path))
+        for (const auto &_entry : fs::directory_iterator(path))
         {
             Entry::Type type;
 
@@ -255,19 +145,16 @@ public:
             {
                 continue;
             }
-            
+
             entries.push_back(
-                {
-                    _entry.path().filename().string(),
-                    type
-                }
-            );
+                {_entry.path().filename().string(),
+                 type});
         }
 
         return entries;
     }
 
-    Entry::Type typeOf(const vector<string> &entryNames)
+    Entry::Type typeOf(const vector<string> &entryNames) const
     {
         const fs::path path = buildPath(entryNames);
 
@@ -287,7 +174,6 @@ public:
     {
         const fs::path filePath = buildPath(entries);
 
-        // Verifica que la entrada sea un archivo.
         if (!fs::is_regular_file(filePath))
         {
             throw runtime_error("La entrada no es un archivo.");
@@ -305,20 +191,6 @@ public:
         AppContext::instance().terminal().enableMouse();
     }
 
-    // CODE
-
-    // VCS
-    vector<Branch> branches()
-    {
-        return git.getBranches();
-    }
-
-    void changeBranchTo(const string &branchName)
-    {
-        git.switchBranch(branchName);
-    }
-
-    // Entries
     void createDirectory(const string &name, const vector<string> &directoryNav) const
     {
         fs::create_directory(buildPath(directoryNav) / name);
@@ -336,123 +208,137 @@ public:
         }
     }
 
-    void createBranch(const string &name)
+    // --- Control de Versiones (VCS / Git) ---
+
+    vector<BranchEntity> branches() const
     {
-        git.branch(name);
+        return Database::instance().branchRepository.findByRepositoryId(repositoryId);
     }
 
-    // REPOSITORY_ID - ISSUE_ID - TITLE - DESCRIPTION - PRIORITY - STATE
-    void loadIssues(function<void(Issue)> closure)
+    bool changeBranchTo(const string &branchName)
     {
-        ifstream file(rootPathIssues.string());
-
-        if (!file)
-        {
-            throw runtime_error("No se pudo abrir el archivo de los issues.");
-        }
-
-        string line;
-        while (getline(file, line))
-        {
-            vector<string> data = split(line, delimiter);
-
-            if (data[0] == repositoryId)
-            {
-                Issue issue;
-                issue.id = data[1];
-                issue.title = data[2];
-                issue.description = data[3];
-                issue.priority = static_cast<Issue::Priority>(stoi(data[4]));
-                issue.state = static_cast<Issue::State>(stoi(data[5]));
-
-                closure(issue);
-            }
-        }
+        return git.switchBranch(branchName);
     }
 
-    void createIssue(const string &title, const string &description, Issue::Priority priority)
+    bool createBranch(const string &name)
     {
-        const string lastLine = lastLineOf(rootPathIssues.string());
-        const UInt issueId = stoul(split(lastLine, delimiter)[1]) + 1;
-
-        // Issue issue;
-        // issue.id = issueId;
-        // issue.title = title;
-        // issue.description = description;
-        // issue.priority = priority;
-        // issue.state = Issue::State::Open;
-
-        ofstream file(rootPathIssues, std::ios::app);
-
-        file << repositoryId << delimiter
-        << issueId << delimiter
-        << title << delimiter
-        << description << delimiter
-        << static_cast<int>(priority) << delimiter
-        << static_cast<int>(Issue::State::Open) << '\n';
-
-        file.close();
-
-        // return issue;
+        return git.branch(name);
     }
 
-    // REPOSITORY_ID - PR_ID - TITLE - DESCRIPTION - TARGET_BRANCH - SOURCE_BRANCH - PRIORITY - STATE
-    void loadPullRequests(function<void(PullRequest)> closure)
+    Log commitsByTitle(bool ascending)
     {
-        ifstream file(rootPathPullRequests);
-
-        if (!file)
-        {
-            throw runtime_error("No se pudo abrir el archivo de los pull requests.");
-        }
-
-        string line;
-        while (getline(file, line))
-        {
-            vector<string> data = split(line, delimiter);
-
-            if (data[0] == repositoryId)
-            {
-                PullRequest pr;
-                pr.id = data[1];
-                pr.title = data[2];
-                pr.description = data[3];
-                pr.targetBranch = { "", data[4], ""};
-                pr.sourceBranch = { "", data[5], ""};
-                pr.priority = static_cast<PullRequest::Priority>(stoi(data[6]));
-                pr.state = static_cast<PullRequest::State>(stoi(data[7]));
-
-                closure(pr);
-            }
-        }
+        return git.commitsByTitle(ascending);
     }
 
-    void createPullRequest(const string &title, const string &description, const string &sourceBranchName, const string &targetBranchName, PullRequest::Priority priority, PullRequest::State state)
-    {
-        const string lastLine = lastLineOf(rootPathPullRequests.string());
-        const UInt prId = stoul(split(lastLine, delimiter)[1]) + 1;
-
-        ofstream file(rootPathPullRequests, std::ios::app);
-
-        file << repositoryId << delimiter
-             << prId << delimiter
-             << title << delimiter
-             << description << delimiter
-             << sourceBranchName << delimiter
-             << targetBranchName << delimiter
-             << static_cast<int>(priority) << delimiter
-             << static_cast<int>(state) << '\n';
-
-        file.close();
-    }
-
-    Log getLog()
+    Log getLog() const
     {
         return git.log();
     }
 
-    void createCommit(const string &title, const string &description)
+    bool createCommit(const string &title)
     {
-        git.commit(title, description);
+        return git.commit(title);
+    }
+
+    // --- Issues ---
+
+    vector<IssueEntity> getIssues() const
+    {
+        return Database::instance().issueRepository.findByRepositoryId(repositoryId);
+    }
+
+    void loadIssues(function<void(const IssueEntity &)> closure) const
+    {
+        for (const IssueEntity &issue : Database::instance().issueRepository.findByRepositoryId(repositoryId))
+        {
+            closure(issue);
+        }
+    }
+
+    IssueEntity createIssue(const string &title, const string &description, int priority)
+    {
+        auto &issueRepo = Database::instance().issueRepository;
+
+        IssueEntity newIssue;
+        newIssue.repositoryId = repositoryId;
+        newIssue.id = issueRepo.count() + 1;
+        newIssue.title = title;
+        newIssue.description = description;
+        newIssue.priority = priority;
+
+        if (!issueRepo.create(newIssue))
+        {
+            throw runtime_error("No se pudo crear el issue.");
+        }
+
+        return newIssue;
+    }
+
+    // --- Pull Requests ---
+
+    vector<PullRequestEntity> getPullRequests() const
+    {
+        return Database::instance().pullRequestRepository.findByRepositoryId(repositoryId);
+    }
+
+    void loadPullRequests(function<void(const PullRequestEntity &)> closure) const
+    {
+        for (const PullRequestEntity &pr : Database::instance().pullRequestRepository.findByRepositoryId(repositoryId))
+        {
+            closure(pr);
+        }
+    }
+
+    PullRequestEntity createPullRequest(
+        const string &title,
+        const string &description,
+        uint64_t sourceBranchId,
+        uint64_t targetBranchId,
+        int priority)
+    {
+        auto &pullRequestRepo = Database::instance().pullRequestRepository;
+
+        PullRequestEntity newPr;
+        newPr.repositoryId = repositoryId;
+        newPr.id = pullRequestRepo.count() + 1;
+        newPr.title = title;
+        newPr.description = description;
+        newPr.targetBranchId = targetBranchId;
+        newPr.sourceBranchId = sourceBranchId;
+        newPr.mergedCommitId = "";
+        newPr.priority = priority;
+
+        if (!pullRequestRepo.create(newPr))
+        {
+            throw runtime_error("No se pudo crear el pull request.");
+        }
+
+        return newPr;
+    }
+
+    // --- Discussions ---
+
+    vector<DiscussionEntity> getDiscussions() const
+    {
+        return Database::instance().discussionRepository.findByRepositoryId(repositoryId);
+    }
+
+    DiscussionEntity createDiscussion(uint64_t authorId, const string &content, const Date &publishDate)
+    {
+        auto &discussionRepo = Database::instance().discussionRepository;
+
+        DiscussionEntity newDiscussion;
+        newDiscussion.repositoryId = repositoryId;
+        newDiscussion.id = discussionRepo.count() + 1;
+        newDiscussion.content = content;
+        newDiscussion.authorId = authorId;
+        newDiscussion.publishDate = publishDate;
+
+        if (!discussionRepo.create(newDiscussion))
+        {
+            throw runtime_error("No se pudo crear la discusión.");
+        }
+
+        return newDiscussion;
     }
 };
