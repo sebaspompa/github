@@ -5,11 +5,14 @@
 #include <vector>
 #include <unordered_set>
 #include <cstdint>
+#include <cctype>
+#include <utility>
 
 #include "src/app/repositories/FileStorage.hpp"
 #include "src/data_structures/Dictionary.hpp"
 #include "src/app/repositories/TextTokenizer.hpp"
 #include "src/app/models/Date.hpp"
+#include "src/data_structures/AVLTree.hpp"
 
 using std::optional;
 using std::string;
@@ -65,6 +68,8 @@ private:
     // Mapea: organizationId -> [repositoryId]
     Dictionary<uint64_t, vector<uint64_t>> organizationToRepoIds;
 
+    AVLTree<std::pair<string, uint64_t>, uint64_t> repositoriesByName;
+
 private:
     void indexUserRepository(uint64_t userId, uint64_t repoId)
     {
@@ -108,6 +113,16 @@ private:
         }
     }
 
+    static string toLower(string text)
+    {
+        for (char &c : text)
+        {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+
+        return text;
+    }
+
     void load()
     {
         FileStorage::forEach(filePath, FIELD_COUNT, DELIMITER, [this](const auto &row)
@@ -134,6 +149,8 @@ private:
             indexRepositoryKeywords(repository);
 
             indexOrganizationRepository(repository.organizationId, repository.id);
+
+            repositoriesByName.insert({ toLower(repository.name), repository.id }, repository.id);
         });
     }
 
@@ -221,10 +238,45 @@ public:
         return repositoriesById.count();
     }
 
+    vector<RepositoryEntity> findByNamePrefix(const string &prefix) const
+    {
+        vector<RepositoryEntity> result;
+
+        if (prefix.empty())
+        {
+            return result;
+        }
+
+        const string wanted = toLower(prefix);
+
+        repositoriesByName.forEachInRange(
+            [&wanted](const std::pair<string, uint64_t> &key)
+            {
+                return key.first.compare(0, wanted.size(), wanted);
+            },
+            [this, &result](const std::pair<string, uint64_t> &, uint64_t repoId)
+            {
+                auto repo = repositoriesById.get(repoId);
+
+                if (repo)
+                {
+                    result.push_back(*repo);
+                }
+            });
+
+        return result;
+    }
+
     vector<RepositoryEntity> search(const string &query) const
     {
         vector<RepositoryEntity> result;
         unordered_set<uint64_t> matchedIds;
+
+        for (const RepositoryEntity &repository : findByNamePrefix(query))
+        {
+            matchedIds.insert(repository.id);
+            result.push_back(repository);
+        }
 
         vector<string> keywords = TextTokenizer::extractKeywords(query);
 
