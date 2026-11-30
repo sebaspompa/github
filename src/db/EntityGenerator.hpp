@@ -1,352 +1,585 @@
 #pragma once
 
-#include <cstddef>
+#include <cstdlib>
+#include <random>
 #include <string>
+#include <vector>
 
 #include "MockDatabase.hpp"
 
+using std::size_t;
+using std::string;
+using std::vector;
 
 struct EntityGenerator
 {
-    MockDatabase generate() const
+    struct Config
     {
-        MockDatabase db;
+        size_t users;
+        size_t organizations;
+        size_t news;
+        size_t records;
+        size_t commentsPerDiscussion;
+    };
 
-        // 1. USERS
+private:
+    // GENERADOR ALEATORIO
 
-        db.users.push_back({ 1, "carlos_01", "Carlos Quispe", "Software developer.", "Lima", { 10, 1, 2024 } });
-        db.users.push_back({ 2, "ana_02", "Ana Garcia", "Frontend developer.", "Arequipa", { 15, 2, 2024 } });
-        db.users.push_back({ 3, "mateo_03", "Mateo Rodriguez", "Backend developer.", "Cusco", { 20, 3, 2024 } });
-        db.users.push_back({ 4, "sofia_04", "Sofia Fernandez", "Computer science student.", "Lima", { 5, 4, 2024 } });
-        db.users.push_back({ 5, "diego_05", "Diego Lopez", "Open source contributor.", "Trujillo", { 12, 5, 2024 } });
-        db.users.push_back({ 6, "valeria_06", "Valeria Martinez", "Software engineer.", "Piura", { 18, 6, 2024 } });
-        db.users.push_back({ 7, "lucas_07", "Lucas Perez", "Full stack developer.", "Lima", { 22, 7, 2024 } });
-        db.users.push_back({ 8, "camila_08", "Camila Gomez", "Mobile developer.", "Ica", { 8, 8, 2024 } });
-        db.users.push_back({ 9, "javier_09", "Javier Sanchez", "Database administrator.", "Cusco", { 14, 9, 2024 } });
-        db.users.push_back({ 10, "elena_10", "Elena Diaz", "UI developer.", "Chiclayo", { 25, 10, 2024 } });
+    std::mt19937 generator{std::random_device{}()};
 
-        // 2. ORGANIZATIONS
+    size_t randomNumber(size_t min, size_t max)
+    {
+        std::uniform_int_distribution<size_t> distribution(min, max);
+        return distribution(generator);
+    }
 
-        db.organizations.push_back({
-            1, "OpenTech", "Open source development organization.", "Lima"
-        });
+    // DATOS ESTÁTICOS
 
-        db.organizations.push_back({
-            2, "CodeLab", "Software engineering organization.", "Arequipa"
-        });
+    inline static const vector<string> usernames = {
+        "alex", "carlos", "ana", "mateo", "sofia",
+        "diego", "valeria", "lucas", "camila", "javier"
+    };
 
-        // 3. ORGANIZATION MEMBERSHIPS
+    inline static const vector<string> firstNames = {
+        "Carlos", "Ana", "Mateo", "Sofia", "Diego",
+        "Valeria", "Lucas", "Camila", "Javier", "Elena"
+    };
 
-        db.organizationMemberships.push_back({ 1, 1, OrganizationRole::Owner });
-        db.organizationMemberships.push_back({ 1, 2, OrganizationRole::Admin });
-        db.organizationMemberships.push_back({ 1, 3, OrganizationRole::Member });
+    inline static const vector<string> lastNames = {
+        "Quispe", "Garcia", "Rodriguez", "Fernandez",
+        "Lopez", "Martinez", "Perez", "Gomez", "Sanchez"
+    };
 
-        db.organizationMemberships.push_back({ 2, 4, OrganizationRole::Owner });
-        db.organizationMemberships.push_back({ 2, 5, OrganizationRole::Admin });
-        db.organizationMemberships.push_back({ 2, 6, OrganizationRole::Member });
+    inline static const vector<string> locations = {
+        "Lima", "Arequipa", "Cusco", "Trujillo",
+        "Piura", "Chiclayo", "Ica", "Tacna"
+    };
 
-        // 4. REPOSITORIES
+    inline static const vector<string> descriptions = {
+        "Improve the existing functionality and optimize its implementation.",
+        "Review the current implementation and correct unexpected behavior.",
+        "Add the necessary validations to improve application reliability.",
+        "Optimize the internal processes and improve performance.",
+        "Refactor the existing components to improve maintainability.",
+        "Investigate the reported problem and implement a suitable solution."
+    };
 
-        for (size_t i = 1; i <= 10; i++)
+    inline static const vector<string> comments = {
+        "I have reviewed this implementation. It looks good.",
+        "We should consider improving this approach.",
+        "I found a possible edge case that needs attention.",
+        "This solution works correctly in my tests.",
+        "Could we simplify this implementation?",
+        "I agree with the proposed changes.",
+        "The implementation needs additional validations.",
+        "Everything looks correct after testing."
+    };
+
+    inline static const vector<string> issueTitles = {
+        "Fix authentication validation",
+        "Improve database performance",
+        "Resolve unexpected application behavior",
+        "Add pagination to the results",
+        "Correct data synchronization",
+        "Optimize memory consumption",
+        "Improve error handling",
+        "Update the configuration system",
+        "Improve input validation",
+        "Add support for additional filters"
+    };
+
+    inline static const vector<string> repositoryNames = {
+        "web-platform", "api-service", "data-engine",
+        "task-manager", "inventory-system", "cloud-tools",
+        "automation-suite", "dev-dashboard", "code-analyzer",
+        "management-system"
+    };
+
+    inline static const vector<string> labelNames = {
+        "enhancement", "bug", "documentation",
+        "feature", "performance", "security",
+        "refactor", "testing", "urgent"
+    };
+
+    inline static const vector<string> newsCategories = {
+        "Updates", "Development", "Community",
+        "Security", "Announcements", "Technology"
+    };
+
+    // FUNCIONES AUXILIARES
+
+    Date randomDate()
+    {
+        return {
+            static_cast<int>(randomNumber(1, 28)),
+            static_cast<int>(randomNumber(1, 12)),
+            static_cast<int>(randomNumber(2023, 2026))
+        };
+    }
+
+    string makeCommitId(size_t id)
+    {
+        string value = std::to_string(id);
+
+        if (value.length() >= 40)
+        {
+            return value;
+        }
+
+        return string(40 - value.length(), '0') + value;
+    }
+
+    string randomUsername(size_t id)
+    {
+        return usernames[randomNumber(0, usernames.size() - 1)] + "_" + std::to_string(id);
+    }
+
+    string randomPersonName()
+    {
+        return firstNames[randomNumber(0, firstNames.size() - 1)] + " " + lastNames[randomNumber(0, lastNames.size() - 1)];
+    }
+
+    string randomLocation()
+    {
+        return locations[randomNumber(0, locations.size() - 1)];
+    }
+
+    string randomDescription()
+    {
+        return descriptions[randomNumber(0, descriptions.size() - 1)];
+    }
+
+    string randomComment()
+    {
+        return comments[randomNumber(0, comments.size() - 1)];
+    }
+
+    string randomIssueTitle()
+    {
+        return issueTitles[randomNumber(0, issueTitles.size() - 1)];
+    }
+
+    string randomRepositoryName(size_t id)
+    {
+        return repositoryNames[randomNumber(0, repositoryNames.size() - 1)] + "-" + std::to_string(id);
+    }
+
+    // 1. USERS
+
+    void generateUsers(MockDatabase &db, size_t n)
+    {
+        for (size_t i = 1; i <= n; i++)
+        {
+            UserEntity user;
+
+            user.id = i;
+            user.username = randomUsername(i);
+            user.name = randomPersonName();
+            user.bio = randomDescription();
+            user.location = randomLocation();
+            user.joinDate = randomDate();
+
+            db.users.push_back(user);
+        }
+    }
+
+    // 2. ORGANIZATIONS
+
+    void generateOrganizations(MockDatabase &db, size_t n)
+    {
+        for (size_t i = 1; i <= n; i++)
+        {
+            OrganizationEntity organization;
+
+            organization.id = i;
+            organization.name = "Organization-" + std::to_string(i);
+            organization.description = randomDescription();
+            organization.location = randomLocation();
+
+            db.organizations.push_back(organization);
+        }
+    }
+
+    // 3. ORGANIZATION MEMBERSHIPS
+
+    void generateOrganizationMemberships(MockDatabase &db, size_t nUsers, size_t nOrganizations)
+    {
+        for (size_t i = 1; i <= nOrganizations; i++)
+        {
+            size_t ownerId = randomNumber(1, nUsers);
+
+            db.organizationMemberships.push_back({i, ownerId, OrganizationRole::Owner});
+
+            if (nUsers > 1)
+            {
+                size_t memberId = randomNumber(1, nUsers);
+
+                while (memberId == ownerId)
+                {
+                    memberId = randomNumber(1, nUsers);
+                }
+
+                db.organizationMemberships.push_back({i, memberId, OrganizationRole::Member});
+            }
+        }
+    }
+
+    // 4. REPOSITORIES
+
+    void generateRepositories(MockDatabase &db, size_t k, size_t nUsers)
+    {
+        for (size_t i = 1; i <= k; i++)
         {
             RepositoryEntity repository;
 
-            repository.userId = i;
+            repository.userId = randomNumber(1, nUsers);
             repository.organizationId = 0;
             repository.id = i;
-            repository.name = "project-user-" + std::to_string(i);
-            repository.about = "Personal development project.";
+            repository.name = randomRepositoryName(i);
+            repository.about = randomDescription();
             repository.languageId = 1;
-            repository.stars = static_cast<int>(i * 10);
-            repository.forks = static_cast<int>(i * 2);
-            repository.isPublic = true;
-            repository.creationDate = { 1, 1, 2025 };
+            repository.stars = randomNumber(0, 5000);
+            repository.forks = randomNumber(0, 1000);
+            repository.isPublic = randomNumber(0, 1) == 1;
+            repository.creationDate = randomDate();
 
             db.repositories.push_back(repository);
         }
+    }
 
-        db.repositories.push_back({
-            0, 1, 11, "opentech-platform",
-            "Main OpenTech organization project.",
-            2, 150, 30, true, { 10, 2, 2025 }
-        });
+    // 5. COMMITS
 
-        db.repositories.push_back({
-            0, 2, 12, "codelab-system",
-            "Main CodeLab organization project.",
-            3, 200, 45, true, { 15, 3, 2025 }
-        });
-
-        // 5. COMMITS
-
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+    void generateCommits(MockDatabase &db, size_t k, size_t nUsers)
+    {
+        for (size_t i = 1; i <= k; i++)
         {
-            string firstCommitId = string(32, '0') +
-                (repoId < 10 ? "0000000" : "000000") +
-                std::to_string(repoId);
+            CommitEntity commit;
 
-            string secondCommitId = string(32, '0') +
-                (repoId + 12 < 10 ? "0000000" : "000000") +
-                std::to_string(repoId + 12);
+            commit.repositoryId = i;
+            commit.id = makeCommitId(i);
+            commit.title = "Implement project functionality";
+            commit.message = randomDescription();
+            commit.authorId = randomNumber(1, nUsers);
+            commit.parentCommitId = "";
+            commit.publishDate = randomDate();
 
-            CommitEntity firstCommit;
-
-            firstCommit.repositoryId = repoId;
-            firstCommit.id = firstCommitId;
-            firstCommit.title = "Initial project structure";
-            firstCommit.message = "Create initial project files.";
-            firstCommit.authorId = repoId <= 10 ? repoId : repoId - 10;
-            firstCommit.parentCommitId = "";
-            firstCommit.publishDate = { 2, 1, 2025 };
-
-            db.commits.push_back(firstCommit);
-
-            CommitEntity secondCommit;
-
-            secondCommit.repositoryId = repoId;
-            secondCommit.id = secondCommitId;
-            secondCommit.title = "Add main functionality";
-            secondCommit.message = "Implement the main project functionality.";
-            secondCommit.authorId = repoId <= 10 ? repoId : repoId - 10;
-            secondCommit.parentCommitId = firstCommitId;
-            secondCommit.publishDate = { 5, 1, 2025 };
-
-            db.commits.push_back(secondCommit);
+            db.commits.push_back(commit);
         }
+    }
 
-        // 6. BRANCHES
+    // 6. BRANCHES
 
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+    void generateBranches(MockDatabase &db, size_t k)
+    {
+        size_t branchId = 1;
+
+        for (size_t i = 1; i <= k; i++)
         {
-            size_t firstBranchId = (repoId - 1) * 2 + 1;
-            size_t secondBranchId = firstBranchId + 1;
+            string commitId = makeCommitId(i);
 
-            string firstCommitId = string(32, '0') +
-                (repoId < 10 ? "0000000" : "000000") +
-                std::to_string(repoId);
-
-            string secondCommitId = string(32, '0') +
-                (repoId + 12 < 10 ? "0000000" : "000000") +
-                std::to_string(repoId + 12);
-
-            db.branches.push_back({
-                repoId, firstBranchId, "main", secondCommitId
-            });
-
-            db.branches.push_back({
-                repoId, secondBranchId, "develop", firstCommitId
-            });
+            db.branches.push_back({i, branchId++, "main", commitId});
+            db.branches.push_back({i, branchId++, "develop", commitId});
         }
+    }
 
-        // 7. ISSUES
+    // 7. ISSUES
 
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+    void generateIssues(MockDatabase &db, size_t k, size_t nUsers)
+    {
+        for (size_t i = 1; i <= k; i++)
         {
-            size_t issueId = repoId;
-
             IssueEntity issue;
 
-            issue.repositoryId = repoId;
-            issue.id = issueId;
-            issue.title = "Improve project functionality";
-            issue.description = "Review and improve an existing feature.";
-            issue.authorId = repoId <= 10 ? repoId : repoId - 10;
-            issue.priority = 3;
-            issue.publishDate = { 10, 2, 2025 };
+            issue.repositoryId = randomNumber(1, k);
+            issue.id = i;
+            issue.title = randomIssueTitle();
+            issue.description = randomDescription();
+            issue.authorId = randomNumber(1, nUsers);
+            issue.priority = randomNumber(1, 5);
+            issue.publishDate = randomDate();
 
             db.issues.push_back(issue);
         }
+    }
 
-        // 8. PULL REQUESTS
+    // 8. PULL REQUESTS
 
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+    void generatePullRequests(MockDatabase &db, size_t k, size_t nUsers)
+    {
+        for (size_t i = 1; i <= k; i++)
         {
-            size_t branchId = (repoId - 1) * 2 + 1;
-
-            string mergedCommitId = string(32, '0') +
-                (repoId + 12 < 10 ? "0000000" : "000000") +
-                std::to_string(repoId + 12);
+            size_t repositoryId = randomNumber(1, k);
+            size_t firstBranchId = (repositoryId - 1) * 2 + 1;
 
             PullRequestEntity pullRequest;
 
-            pullRequest.repositoryId = repoId;
-            pullRequest.id = repoId;
-            pullRequest.title = "Implement new feature";
-            pullRequest.description = "Add improvements to the project.";
-            pullRequest.authorId = repoId <= 10 ? repoId : repoId - 10;
-            pullRequest.targetBranchId = branchId;
-            pullRequest.sourceBranchId = branchId + 1;
-            pullRequest.mergedCommitId = repoId % 2 == 0 ? mergedCommitId : "";
-            pullRequest.priority = 2;
-            pullRequest.state = repoId % 2 == 0
-                ? PullRequestState::Merged
-                : PullRequestState::Open;
-            pullRequest.publishDate = { 15, 2, 2025 };
+            pullRequest.repositoryId = repositoryId;
+            pullRequest.id = i;
+            pullRequest.title = "Implement feature #" + std::to_string(i);
+            pullRequest.description = randomDescription();
+            pullRequest.authorId = randomNumber(1, nUsers);
+            pullRequest.targetBranchId = firstBranchId;
+            pullRequest.sourceBranchId = firstBranchId + 1;
+            pullRequest.priority = randomNumber(1, 5);
+            pullRequest.state = static_cast<PullRequestState>(randomNumber(0, 2));
+
+            if (pullRequest.state == PullRequestState::Merged)
+            {
+                pullRequest.mergedCommitId = makeCommitId(repositoryId);
+            }
+            else
+            {
+                pullRequest.mergedCommitId = "";
+            }
+
+            pullRequest.publishDate = randomDate();
 
             db.pullRequests.push_back(pullRequest);
         }
+    }
 
-        // 9. DISCUSSIONS
+    // 9. DISCUSSIONS
 
-        db.discussions.push_back({
-            1, 1, "How should we organize the project architecture?",
-            1, { 20, 2, 2025 }
-        });
+    void generateDiscussions(MockDatabase &db, size_t k, size_t nUsers)
+    {
+        for (size_t i = 1; i <= k; i++)
+        {
+            DiscussionEntity discussion;
 
-        db.discussions.push_back({
-            2, 2, "Suggestions for future improvements.",
-            2, { 21, 2, 2025 }
-        });
+            discussion.repositoryId = randomNumber(1, k);
+            discussion.id = i;
+            discussion.content = randomIssueTitle() + ". " + randomDescription();
+            discussion.authorId = randomNumber(1, nUsers);
+            discussion.publishDate = randomDate();
 
-        db.discussions.push_back({
-            11, 3, "Ideas for the OpenTech platform.",
-            3, { 22, 2, 2025 }
-        });
+            db.discussions.push_back(discussion);
+        }
+    }
 
-        // 10. COMMENTS
+    // 10. COMMENTS
 
-        db.comments.push_back({
-            1, 2, 1, CommentTargetType::Issue,
-            "I am working on this issue.",
-            { 11, 2, 2025 }
-        });
+    void generateComments(MockDatabase &db, size_t commentsPerDiscussion, size_t nUsers)
+    {
+        size_t commentId = 1;
 
-        db.comments.push_back({
-            2, 3, 1, CommentTargetType::PullRequest,
-            "The implementation looks good.",
-            { 16, 2, 2025 }
-        });
+        // Comentarios de las discusiones.
 
-        db.comments.push_back({
-            3, 4, 1, CommentTargetType::Discussion,
-            "I agree with this proposal.",
-            { 22, 2, 2025 }
-        });
+        for (size_t i = 0; i < db.discussions.size(); i++)
+        {
+            for (size_t j = 0; j < commentsPerDiscussion; j++)
+            {
+                CommentEntity comment;
 
-        // 11. LABELS
+                comment.id = commentId++;
+                comment.authorId = randomNumber(1, nUsers);
+                comment.targetId = db.discussions[i].id;
+                comment.targetType = CommentTargetType::Discussion;
+                comment.content = randomComment();
+                comment.publishDate = randomDate();
 
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+                db.comments.push_back(comment);
+            }
+        }
+
+        // Comentarios de los issues.
+
+        for (size_t i = 0; i < db.issues.size(); i++)
+        {
+            CommentEntity comment;
+
+            comment.id = commentId++;
+            comment.authorId = randomNumber(1, nUsers);
+            comment.targetId = db.issues[i].id;
+            comment.targetType = CommentTargetType::Issue;
+            comment.content = randomComment();
+            comment.publishDate = randomDate();
+
+            db.comments.push_back(comment);
+        }
+
+        // Comentarios de las pull requests.
+
+        for (size_t i = 0; i < db.pullRequests.size(); i++)
+        {
+            CommentEntity comment;
+
+            comment.id = commentId++;
+            comment.authorId = randomNumber(1, nUsers);
+            comment.targetId = db.pullRequests[i].id;
+            comment.targetType = CommentTargetType::PullRequest;
+            comment.content = randomComment();
+            comment.publishDate = randomDate();
+
+            db.comments.push_back(comment);
+        }
+    }
+
+    // 11. LABELS
+
+    void generateLabels(MockDatabase &db, size_t k)
+    {
+        for (size_t i = 1; i <= k; i++)
         {
             LabelEntity label;
 
-            label.id = repoId;
-            label.repositoryId = repoId;
-            label.name = "enhancement";
-            label.description = "Feature improvement.";
+            label.id = i;
+            label.repositoryId = i;
+            label.name = labelNames[randomNumber(0, labelNames.size() - 1)];
+            label.description = randomDescription();
 
             db.labels.push_back(label);
         }
+    }
 
-        // 12. ISSUE LABELS
+    // 12. ISSUE LABELS
 
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+    void generateIssueLabels(MockDatabase &db)
+    {
+        for (size_t i = 0; i < db.issues.size(); i++)
         {
-            db.issueLabels.push_back({
-                repoId, repoId
-            });
+            db.issueLabels.push_back({db.issues[i].id, db.issues[i].repositoryId});
+        }
+    }
+
+    // 13. PULL REQUEST LABELS
+
+    void generatePullRequestLabels(MockDatabase &db)
+    {
+        for (size_t i = 0; i < db.pullRequests.size(); i++)
+        {
+            db.pullRequestLabels.push_back({db.pullRequests[i].id, db.pullRequests[i].repositoryId});
+        }
+    }
+
+    // 14. MILESTONES
+
+    void generateMilestones(MockDatabase &db, size_t k)
+    {
+        for (size_t i = 1; i <= k; i++)
+        {
+            MilestoneEntity milestone;
+
+            milestone.id = i;
+            milestone.repositoryId = randomNumber(1, k);
+            milestone.title = "Milestone " + std::to_string(i);
+            milestone.description = randomDescription();
+            milestone.dueDate = randomDate();
+
+            db.milestones.push_back(milestone);
+        }
+    }
+
+    // 15. REVIEWS
+
+    void generateReviews(MockDatabase &db, size_t k, size_t nUsers)
+    {
+        for (size_t i = 1; i <= k; i++)
+        {
+            ReviewEntity review;
+
+            review.id = i;
+            review.pullRequestId = i;
+            review.reviewerId = randomNumber(1, nUsers);
+            review.comment = randomComment();
+            review.state = static_cast<ReviewState>(randomNumber(0, 2));
+            review.publishDate = randomDate();
+
+            db.reviews.push_back(review);
+        }
+    }
+
+    // 16. TAGS
+
+    void generateTags(MockDatabase &db, size_t k)
+    {
+        for (size_t i = 1; i <= k; i++)
+        {
+            TagEntity tag;
+
+            tag.id = i;
+            tag.repositoryId = i;
+            tag.name = "v1.0." + std::to_string(i);
+            tag.commitId = makeCommitId(i);
+
+            db.tags.push_back(tag);
+        }
+    }
+
+    // 17. RELEASES
+
+    void generateReleases(MockDatabase &db, size_t k)
+    {
+        for (size_t i = 1; i <= k; i++)
+        {
+            ReleaseEntity release;
+
+            release.id = i;
+            release.repositoryId = i;
+            release.tagId = i;
+            release.title = "Version 1.0." + std::to_string(i);
+            release.description = randomDescription();
+            release.publishDate = randomDate();
+
+            db.releases.push_back(release);
+        }
+    }
+
+    // 18. NEWS
+
+    void generateNews(MockDatabase &db, size_t n)
+    {
+        for (size_t i = 1; i <= n; i++)
+        {
+            NewsEntity news;
+
+            news.id = i;
+            news.title = "Platform news #" + std::to_string(i);
+            news.content = randomDescription();
+            news.category = newsCategories[randomNumber(0, newsCategories.size() - 1)];
+            news.publishDate = randomDate();
+
+            db.news.push_back(news);
+        }
+    }
+
+public:
+    MockDatabase generate(const Config &config)
+    {
+        MockDatabase db;
+
+        size_t nUsers = config.users < 1 ? 1 : config.users;
+        size_t k = config.records;
+
+        generateUsers(db, nUsers);
+        generateOrganizations(db, config.organizations);
+
+        if (config.organizations > 0)
+        {
+            generateOrganizationMemberships(db, nUsers, config.organizations);
         }
 
-        // 13. PULL REQUEST LABELS
+        generateRepositories(db, k, nUsers);
+        generateCommits(db, k, nUsers);
+        generateBranches(db, k);
 
-        for (size_t repoId = 1; repoId <= 12; repoId++)
+        if (k > 0)
         {
-            db.pullRequestLabels.push_back({
-                repoId, repoId
-            });
+            generateIssues(db, k, nUsers);
+            generatePullRequests(db, k, nUsers);
+            generateDiscussions(db, k, nUsers);
+
+            generateLabels(db, k);
+            generateIssueLabels(db);
+            generatePullRequestLabels(db);
+
+            generateMilestones(db, k);
+            generateReviews(db, k, nUsers);
+            generateTags(db, k);
+            generateReleases(db, k);
         }
 
-        // 14. MILESTONES
-
-        db.milestones.push_back({
-            1, 1, "First version",
-            "Complete the initial project functionality.",
-            { 30, 6, 2025 }
-        });
-
-        db.milestones.push_back({
-            2, 2, "Second version",
-            "Add new features and improvements.",
-            { 30, 7, 2025 }
-        });
-
-        db.milestones.push_back({
-            3, 11, "Organization release",
-            "Prepare the first organization release.",
-            { 30, 8, 2025 }
-        });
-
-        // 15. REVIEWS
-
-        db.reviews.push_back({
-            1, 1, 2, "Approved. Good implementation.",
-            ReviewState::Approved, { 17, 2, 2025 }
-        });
-
-        db.reviews.push_back({
-            2, 2, 3, "Some changes are required.",
-            ReviewState::ChangesRequested, { 18, 2, 2025 }
-        });
-
-        db.reviews.push_back({
-            3, 3, 4, "Looks good to me.",
-            ReviewState::Commented, { 19, 2, 2025 }
-        });
-
-        // 16. TAGS
-
-        for (size_t repoId = 1; repoId <= 12; repoId++)
-        {
-            string commitId = string(32, '0') +
-                (repoId + 12 < 10 ? "0000000" : "000000") +
-                std::to_string(repoId + 12);
-
-            db.tags.push_back({
-                repoId,
-                repoId,
-                "v1.0.0",
-                commitId
-            });
-        }
-
-        // 17. RELEASES
-
-        db.releases.push_back({
-            1, 1, 1, "Version 1.0.0",
-            "First stable release.",
-            { 20, 3, 2025 }
-        });
-
-        db.releases.push_back({
-            2, 2, 2, "Version 1.0.0",
-            "Initial release of the project.",
-            { 22, 3, 2025 }
-        });
-
-        db.releases.push_back({
-            3, 11, 11, "OpenTech 1.0.0",
-            "First release of the OpenTech platform.",
-            { 25, 3, 2025 }
-        });
-
-        // 18. NEWS
-
-        db.news.push_back({
-            1, "Platform update",
-            "The platform has received new improvements.",
-            "Updates", { 1, 4, 2025 }
-        });
-
-        db.news.push_back({
-            2, "New development tools",
-            "New tools are available for developers.",
-            "Development", { 5, 4, 2025 }
-        });
-
-        db.news.push_back({
-            3, "Community announcement",
-            "The community continues to grow.",
-            "Community", { 10, 4, 2025 }
-        });
+        generateComments(db, config.commentsPerDiscussion, nUsers);
+        generateNews(db, config.news);
 
         return db;
     }
