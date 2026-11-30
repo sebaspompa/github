@@ -20,6 +20,7 @@
 // Vistas
 #include "src/app/views/RepositoryView.hpp"
 #include "src/app/views/NewsView.hpp"
+#include "src/app/views/CommunityView.hpp"
 
 using std::string;
 using std::vector;
@@ -47,6 +48,7 @@ private:
     Button clearUserButton;
 
     Button newsButton;
+    Button communityButton;
 
     vector<Link> repositoryLinks;
     vector<Link> userSuggestionLinks;
@@ -542,6 +544,7 @@ public:
         clearUserButton = Button("X", {0, 0}, normal, hover);
 
         newsButton = Button("News", {0, 0}, normal, hover);
+        communityButton = Button("Comunidades", {0, 0}, normal, hover);
 
         updateButtonStyles();
     }
@@ -570,6 +573,12 @@ public:
         drawRepositories(canvas, layout);
         drawSidebar(canvas, layout);
 
+        if (layout.contentWidth > 40)
+        {
+            communityButton.updatePosition({layout.contentX + layout.contentWidth - 13, 2});
+            communityButton.render(canvas);
+        }
+
         const string footer = "GITHUB CONSOLE  |  Explorador de repositorios";
 
         canvas.drawUTF8(
@@ -583,6 +592,7 @@ public:
     {
         bool openRepository = false;
         bool openNews = false;
+        bool openCommunities = false;
         uint64_t repositoryToOpen = 0;
 
         bool selectUser = false;
@@ -698,6 +708,11 @@ public:
             openNews = true;
         });
 
+        communityButton.onClick(event, [&openCommunities]()
+        {
+            openCommunities = true;
+        });
+
         // Selección de repositorios
         for (Link& repositoryLink : repositoryLinks)
         {
@@ -774,6 +789,23 @@ public:
                     break;
                 }
             }
+        }
+
+        if (openCommunities)
+        {
+            uint64_t userId = 1;
+
+            if (homeVM.hasSelectedUser())
+            {
+                userId = homeVM.getSelectedUser()->id;
+            }
+            else if (!homeVM.getRepositories().empty())
+            {
+                userId = homeVM.getRepositories().front().userId;
+            }
+
+            ns.push(CommunityView(userId));
+            return;
         }
 
         if (openRepository)
