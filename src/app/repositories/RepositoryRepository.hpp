@@ -3,17 +3,22 @@
 #include <string>
 #include <optional>
 #include <vector>
+#include <functional>
 #include <unordered_set>
 #include <cstdint>
-
+#include <limits>
+#include <stdexcept>
 #include "src/app/repositories/FileStorage.hpp"
 #include "src/data_structures/Dictionary.hpp"
 #include "src/app/repositories/TextTokenizer.hpp"
 #include "src/app/models/Date.hpp"
+#include "src/data_structures/ABB.hpp"
 
 using std::optional;
 using std::string;
+using std::optional;
 using std::unordered_set;
+using std::function;
 using std::vector;
 
 struct RepositoryEntity
@@ -55,7 +60,7 @@ private:
 
     // DB principal indexado por id del repositorio
     Dictionary<uint64_t, RepositoryEntity> repositoriesById;
-
+    
     // Mapea: userId -> [repositoryId]
     Dictionary<uint64_t, vector<uint64_t>> userToRepoIds;
 
@@ -64,6 +69,7 @@ private:
 
     // Mapea: organizationId -> [repositoryId]
     Dictionary<uint64_t, vector<uint64_t>> organizationToRepoIds;
+     ABB<int, uint64_t> repositoriesByStars;
 
 private:
     void indexUserRepository(uint64_t userId, uint64_t repoId)
@@ -128,7 +134,7 @@ private:
             repository.creationDate.year = std::stoi(row[YEAR_INDEX]);
 
             repositoriesById.add(repository.id, repository);
-
+             repositoriesByStars.insert(repository.stars, repository.id);
             indexUserRepository(repository.userId, repository.id);
 
             indexRepositoryKeywords(repository);
@@ -136,11 +142,83 @@ private:
             indexOrganizationRepository(repository.organizationId, repository.id);
         });
     }
+    void persist(const RepositoryEntity &repository) const
+    {
+        const string id = std::to_string(repository.id);
 
+        FileStorage::upsert(filePath, FIELD_COUNT, DELIMITER,
+        {
+            std::to_string(repository.userId),
+            std::to_string(repository.organizationId),
+            id,
+            repository.name,
+            repository.about,
+            std::to_string(repository.languageId),
+            std::to_string(repository.stars),
+            std::to_string(repository.forks),
+            repository.isPublic ? "1" : "0",
+            std::to_string(repository.creationDate.day),
+            std::to_string(repository.creationDate.month),
+            std::to_string(repository.creationDate.year)
+        },
+        [&id](const auto &row) -> bool
+        {
+            return id == row[ID_INDEX];
+        });
+    }
+
+    optional<RepositoryEntity> changeStars(uint64_t repositoryId, int delta)
+    {
+        auto current = repositoriesById.get(repositoryId);
+
+        if (!current)
+        {
+            return std::nullopt;
+        }
+
+        if (delta == 0 || (delta < 0 && current->stars == 0))
+        {
+            return current;
+        }
+        RepositoryEntity updated = *current;
+        const int oldStars = updated.stars;
+        updated.stars += delta;
+
+        if (updated.stars < 0)
+        {
+            updated.stars = 0;
+        }
+
+        // Primero se guarda; si falla, los indices en memoria no cambian.
+        persist(updated);
+
+        repositoriesByStars.remove(oldStars, repositoryId);
+        repositoriesByStars.insert(updated.stars, repositoryId);
+        repositoriesById.set(repositoryId, updated);
+
+        return updated;
+    }
 public:
     RepositoryRepository(const string &filePath) : filePath(filePath)
     {
         load();
+    }
+
+     bool create(const RepositoryEntity &repository)
+    {
+        if (repositoriesById.contains(repository.id))
+        {
+            return false;
+        }
+
+        persist(repository);
+        repositoriesById.add(repository.id, repository);
+        repositoriesByStars.insert(repository.stars, repository.id);
+        indexUserRepository(repository.userId, repository.id);
+        indexRepositoryKeywords(repository);
+        indexOrganizationRepository(repository.organizationId, repository.id);
+
+        return true;
     }
 
     vector<RepositoryEntity> findAll(uint64_t n) const
@@ -216,6 +294,94 @@ public:
         return result;
     }
 
+     vector<RepositoryEntity> getOrderedByStars(size_t limit = static_cast<size_t>(-1)) const
+    {
+        vector<RepositoryEntity> result;
+
+        if (limit == 0)
+        {
+            return result;
+        }
+
+        repositoriesByStars.forEachReverseOrder(
+            [&](const int &, const vector<uint64_t> &repositoryIds) -> bool
+            {
+                for (uint64_t repositoryId : repositoryIds)
+                {
+                    auto repository = repositoriesById.get(repositoryId);
+
+                    if (repository)
+                    {
+                        result.push_back(*repository);
+
+                        if (result.size() >= limit)
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
+            });
+
+        return result;
+    }
+
+    // Variante utilizada por Home: mantiene el alcance de los repos del usuario.
+    vector<RepositoryEntity> getOrderedByStarsForUser(
+        uint64_t userId, size_t limit = static_cast<size_t>(-1)) const
+    {
+        vector<RepositoryEntity> result;
+
+        if (limit == 0)
+        {
+            return result;
+        }
+
+        repositoriesByStars.forEachReverseOrder(
+            [&](const int &, const vector<uint64_t> &repositoryIds) -> bool
+            {
+                for (uint64_t repositoryId : repositoryIds)
+                {
+                    auto repository = repositoriesById.get(repositoryId);
+
+                    if (repository && repository->userId == userId)
+                    {
+                        result.push_back(*repository);
+
+                        if (result.size() >= limit)
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
+            });
+
+        return result;
+    }
+
+    optional<RepositoryEntity> addStar(uint64_t repositoryId)
+    {
+        return changeStars(repositoryId, 1);
+    }
+
+    optional<RepositoryEntity> removeStar(uint64_t repositoryId)
+    {
+        return changeStars(repositoryId, -1);
+    }
+
+    // Se conservan las versiones anteriores para no romper otras llamadas.
+    optional<RepositoryEntity> addStar(uint64_t, uint64_t repositoryId)
+    {
+        return changeStars(repositoryId, 1);
+    }
+        optional<RepositoryEntity> removeStar(uint64_t, uint64_t repositoryId)
+    {
+        return changeStars(repositoryId, -1);
+    }
+
     size_t count() const
     {
         return repositoriesById.count();
@@ -252,5 +418,13 @@ public:
         }
 
         return result;
+    }
+
+    void visitAll(function<void(const RepositoryEntity &)> onEachVisit) const
+    {
+        for (const auto &entry : repositoriesById)
+        {
+            onEachVisit(entry.value);
+        }
     }
 };
