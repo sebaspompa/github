@@ -113,6 +113,11 @@ private:
 
     void applySorting()
     {
+         if (sortOrder == RepositorySort::Stars && searchQuery.empty())
+        {
+            return;
+        }
+
         switch (sortOrder)
         {
             case RepositorySort::Stars:
@@ -244,6 +249,16 @@ public:
 
     void refresh()
     {
+        if (searchQuery.empty())
+        {
+            searchResults = selectedUser
+                ? repositoryRepository.getOrderedByStarsForUser(selectedUser->id)
+                : repositoryRepository.getOrderedByStars();
+
+            applyFilters();
+            return;
+        }
+
         if (selectedUser)
         {
             searchResults = repositoryRepository.findByUserId(selectedUser->id);
@@ -270,6 +285,30 @@ public:
         }
 
         applyFilters();
+    }
+
+    optional<RepositoryEntity> addStar(uint64_t repositoryId)
+    {
+        optional<RepositoryEntity> updated = repositoryRepository.addStar(repositoryId);
+
+        if (updated)
+        {
+            refresh();
+        }
+
+        return updated;
+    }
+
+    optional<RepositoryEntity> removeStar(uint64_t repositoryId)
+    {
+        optional<RepositoryEntity> updated = repositoryRepository.removeStar(repositoryId);
+
+        if (updated)
+        {
+            refresh();
+        }
+
+        return updated;
     }
 
     void clearFilters()

@@ -1,5 +1,5 @@
 #pragma once
-
+#include <filesystem>
 #include "src/app/repositories/Database.hpp"
 #include "src/db/EntityGenerator.hpp"
 #include "src/db/DatabaseExporter.hpp"
@@ -31,6 +31,11 @@ private:
     // Generador de datos aleatorios
     void generateData()
     {
+         if (std::filesystem::exists(Paths::Storage::System::repositories))
+        {
+            return;
+        }
+
         EntityGenerator generator;
 
         MockDatabase db = generator.generate();

@@ -273,14 +273,25 @@ public:
             throw runtime_error("Error al escribir el archivo temporal: " + tempPath.string());
         }
 
-        std::error_code error;
-        fs::rename(tempPath, originalPath, error);
+        ifstream tempInput(tempPath, std::ios::binary);
+ofstream finalOutput(originalPath, std::ios::trunc | std::ios::binary);
 
-        if (error)
-        {
-            fs::remove(tempPath);
-            throw runtime_error("Error al reemplazar el archivo original: " + error.message());
-        }
+    if (!tempInput || !finalOutput)
+    {
+        throw runtime_error("Error al reemplazar el archivo original: " + filePath);
+    }
+
+    finalOutput << tempInput.rdbuf();
+    finalOutput.close();
+    tempInput.close();
+
+    if (!finalOutput)
+    {
+        throw runtime_error("Error al escribir el archivo original: " + filePath);
+    }
+
+    fs::remove(tempPath);
+
     }
 
     static void update(const string &filePath, const size_t fields, char delimiter, const vector<string> &newRecord, function<bool(const vector<string> &)> predicate)

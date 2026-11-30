@@ -24,7 +24,7 @@ using std::string;
 using std::vector;
 using std::uint64_t;
 using std::optional;
-
+using std::size_t;
 struct HomeView
 {
 private:
@@ -50,6 +50,10 @@ private:
 
     uint64_t linksVersion = UINT64_MAX;
     string suggestionsQuery;
+
+    uint64_t selectedRepositoryId = 0;
+    size_t firstRepositoryIndex = 0;
+    size_t renderedRepositoryCount = 0;
 
     ANSI::Style frameStyle;
     ANSI::Style panelStyle;
@@ -254,11 +258,102 @@ private:
         }
     }
 
-    void drawRepository(Canvas& canvas, const RepositoryEntity& repository, unsigned int y, const Layout& layout, Link& repositoryLink) const
+    void synchronizeSelection(size_t visibleCapacity)
+    {
+        const vector<RepositoryEntity>& repositories = homeVM.getRepositories();
+
+        if (repositories.empty())
+        {
+            selectedRepositoryId = 0;
+            firstRepositoryIndex = 0;
+            return;
+        }
+
+        size_t selectedIndex = 0;
+        bool found = false;
+
+        for (size_t i = 0; i < repositories.size(); i++)
+        {
+            if (repositories[i].id == selectedRepositoryId)
+            {
+                selectedIndex = i;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            selectedRepositoryId = repositories.front().id;
+            selectedIndex = 0;
+        }
+
+        if (visibleCapacity == 0)
+        {
+            firstRepositoryIndex = selectedIndex;
+            return;
+        }
+
+        if (selectedIndex < firstRepositoryIndex)
+        {
+            firstRepositoryIndex = selectedIndex;
+        }
+        else if (selectedIndex >= firstRepositoryIndex + visibleCapacity)
+        {
+            firstRepositoryIndex = selectedIndex - visibleCapacity + 1;
+        }
+
+        const size_t maxFirstIndex = repositories.size() > visibleCapacity
+            ? repositories.size() - visibleCapacity
+            : 0;
+
+        if (firstRepositoryIndex > maxFirstIndex)
+        {
+            firstRepositoryIndex = maxFirstIndex;
+        }
+    }
+
+    void moveSelection(int direction)
+    {
+        const vector<RepositoryEntity>& repositories = homeVM.getRepositories();
+
+        if (repositories.empty())
+        {
+            selectedRepositoryId = 0;
+            return;
+        }
+
+        size_t selectedIndex = 0;
+
+        for (size_t i = 0; i < repositories.size(); i++)
+        {
+            if (repositories[i].id == selectedRepositoryId)
+            {
+                selectedIndex = i;
+                break;
+            }
+        }
+
+        if (direction < 0 && selectedIndex > 0)
+        {
+            selectedIndex--;
+        }
+        else if (direction > 0 && selectedIndex + 1 < repositories.size())
+        {
+            selectedIndex++;
+        }
+
+        selectedRepositoryId = repositories[selectedIndex].id;
+    }
+
+    void drawRepository(Canvas& canvas, const RepositoryEntity& repository, unsigned int y, const Layout& layout, Link& repositoryLink,size_t rankingPosition,
+        bool selected) const
     {
         const unsigned int x = layout.contentX;
 
-        canvas.drawUTF8("◆", {x, y}, accentStyle);
+        canvas.drawUTF8(selected ? ">" : "◆",
+    {x, y},
+    selected ? selectedStyle : accentStyle);
 
         repositoryLink.render(canvas, {x + 3, y});
 
@@ -274,7 +369,7 @@ private:
 
         canvas.drawUTF8(repository.about, {x + 3, y + 1}, textStyle);
 
-        const string stars = "★ " + std::to_string(repository.stars);
+        const string stars ="#" + std::to_string(rankingPosition) + "  ★ " + std::to_string(repository.stars);
         const string forks = "⑂ " + std::to_string(repository.forks);
 
         canvas.drawUTF8(stars, {x + 3, y + 3}, accentStyle);
@@ -300,8 +395,22 @@ private:
         }
 
         const vector<RepositoryEntity>& repositories = homeVM.getRepositories();
+        
+        size_t visibleCapacity = 0;
 
-        canvas.drawUTF8("RESULTADOS", {layout.contentX, layout.resultsY}, accentStyle);
+        for (unsigned int y = layout.repositoryY; y + 4 < layout.footerY; y += 6)
+        {
+            visibleCapacity++;
+        }
+
+         synchronizeSelection(visibleCapacity);
+        renderedRepositoryCount = 0;
+
+        const string title = !homeVM.isSearching() && homeVM.getSortOrder() == RepositorySort::Stars
+            ? "RANKING POR ESTRELLAS"
+            : "RESULTADOS";
+
+        canvas.drawUTF8(title, {layout.contentX, layout.resultsY}, accentStyle);
 
         const string count = std::to_string(homeVM.getResultCount()) + " repositorios";
 
@@ -334,8 +443,9 @@ private:
                 break;
             }
 
-            drawRepository(canvas, repositories[i], y, layout, repositoryLinks[i]);
-
+            drawRepository(canvas, repositories[i], y, layout, repositoryLinks[i], i + 1,
+                repositories[i].id == selectedRepositoryId);
+            renderedRepositoryCount++;
             y += 6;
         }
     }
@@ -573,6 +683,61 @@ public:
 
     void handle(const Event& event, NavigationStack& ns)
     {
+        if (event.type == EventType::Key)
+        {
+            const bool fieldFocused = searchField.focused() || userField.focused()
+                || minStarsField.focused() || minForksField.focused();
+
+            if (event.key == Key::Tab)
+            {
+                searchField.blur();
+                userField.blur();
+                minStarsField.blur();
+                minForksField.blur();
+
+                if (!fieldFocused)
+                {
+                    searchField.focus();
+                }
+
+                return;
+            }
+
+            if (!fieldFocused)
+            {
+                if (event.key == Key::Up)
+                {
+                    moveSelection(-1);
+                    return;
+                }
+
+                if (event.key == Key::Down)
+                {
+                    moveSelection(1);
+                    return;
+                }
+
+                if ((event.key == '+' || event.key == '=') && selectedRepositoryId != 0)
+                {
+                    homeVM.addStar(selectedRepositoryId);
+                    return;
+                }
+
+                if (event.key == '-' && selectedRepositoryId != 0)
+                {
+                    homeVM.removeStar(selectedRepositoryId);
+                    return;
+                }
+
+                if ((event.key == Key::CR || event.key == Key::LF) && selectedRepositoryId != 0)
+                {
+                    ns.push(RepositoryView(selectedRepositoryId));
+                    return;
+                }
+            }
+        }
+
+
         bool openRepository = false;
         uint64_t repositoryToOpen = 0;
 
@@ -683,6 +848,23 @@ public:
         {
             clearUser = true;
         });
+
+        for (size_t i = 0; i < repositoryLinks.size(); i++)
+        {
+            if (i < firstRepositoryIndex || i >= firstRepositoryIndex + renderedRepositoryCount)
+            {
+                continue;
+            }
+
+            repositoryLinks[i].handle(event, [&openRepository, &repositoryToOpen](const string& id)
+            {
+                if (const auto parsedId = parseId(id))
+                {
+                    openRepository = true;
+                    repositoryToOpen = *parsedId;
+                }
+            });
+        }
 
         // Selección de repositorios
         for (Link& repositoryLink : repositoryLinks)
