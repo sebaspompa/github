@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdlib>
 #include <random>
 #include <string>
@@ -224,6 +225,16 @@ private:
         }
     }
 
+    size_t randomContributor(const MockDatabase &db, size_t repositoryId, size_t nUsers)
+    {
+        const size_t communitySize = 100;
+        const size_t ownerId = db.repositories[repositoryId - 1].userId;
+        const size_t firstId = (ownerId - 1) / communitySize * communitySize + 1;
+        const size_t lastId = std::min(firstId + communitySize - 1, nUsers);
+
+        return randomNumber(firstId, lastId);
+    }
+
     // 4. REPOSITORIES
 
     void generateRepositories(MockDatabase &db, size_t k, size_t nUsers)
@@ -259,7 +270,7 @@ private:
             commit.id = makeCommitId(i);
             commit.title = "Implement project functionality";
             commit.message = randomDescription();
-            commit.authorId = randomNumber(1, nUsers);
+            commit.authorId = randomContributor(db, i, nUsers);
             commit.parentCommitId = "";
             commit.publishDate = randomDate();
 
@@ -294,7 +305,7 @@ private:
             issue.id = i;
             issue.title = randomIssueTitle();
             issue.description = randomDescription();
-            issue.authorId = randomNumber(1, nUsers);
+            issue.authorId = randomContributor(db, issue.repositoryId, nUsers);
             issue.priority = randomNumber(1, 5);
             issue.publishDate = randomDate();
 
@@ -317,7 +328,7 @@ private:
             pullRequest.id = i;
             pullRequest.title = "Implement feature #" + std::to_string(i);
             pullRequest.description = randomDescription();
-            pullRequest.authorId = randomNumber(1, nUsers);
+            pullRequest.authorId = randomContributor(db, repositoryId, nUsers);
             pullRequest.targetBranchId = firstBranchId;
             pullRequest.sourceBranchId = firstBranchId + 1;
             pullRequest.priority = randomNumber(1, 5);
@@ -349,7 +360,7 @@ private:
             discussion.repositoryId = randomNumber(1, k);
             discussion.id = i;
             discussion.content = randomIssueTitle() + ". " + randomDescription();
-            discussion.authorId = randomNumber(1, nUsers);
+            discussion.authorId = randomContributor(db, discussion.repositoryId, nUsers);
             discussion.publishDate = randomDate();
 
             db.discussions.push_back(discussion);
