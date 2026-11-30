@@ -113,6 +113,11 @@ private:
 
     void applySorting()
     {
+         if (sortOrder == RepositorySort::Stars && searchQuery.empty())
+        {
+            return;
+        }
+
         switch (sortOrder)
         {
             case RepositorySort::Stars:
@@ -244,20 +249,34 @@ public:
 
     void refresh()
     {
+        if (searchQuery.empty())
+        {
+            searchResults = selectedUser
+                ? repositoryRepository.getOrderedByStarsForUser(selectedUser->id)
+                : repositoryRepository.getOrderedByStars();
+
+            applyFilters();
+            return;
+        }
+
         if (selectedUser)
         {
+            searchResults = repositoryRepository.findByUserId(selectedUser->id);
+
             if (!searchQuery.empty())
             {
                 const vector<RepositoryEntity> matchingRepositories = repositoryRepository.search(searchQuery);
 
-                for (const auto &r : matchingRepositories)
-                {
-                    if (r.userId == selectedUser->id) { searchResults.push_back(r); }
-                }
-            }
-            else
-            {
-                searchResults = repositoryRepository.findByUserId(selectedUser->id);
+                searchResults.erase(
+                    std::remove_if(searchResults.begin(), searchResults.end(), [&matchingRepositories](const RepositoryEntity& repository)
+                    {
+                        return std::none_of(matchingRepositories.begin(), matchingRepositories.end(), [&repository](const RepositoryEntity& match)
+                        {
+                            return match.id == repository.id;
+                        });
+                    }),
+                    searchResults.end()
+                );
             }
         }
         else
@@ -266,6 +285,30 @@ public:
         }
 
         applyFilters();
+    }
+
+    optional<RepositoryEntity> addStar(uint64_t repositoryId)
+    {
+        optional<RepositoryEntity> updated = repositoryRepository.addStar(repositoryId);
+
+        if (updated)
+        {
+            refresh();
+        }
+
+        return updated;
+    }
+
+    optional<RepositoryEntity> removeStar(uint64_t repositoryId)
+    {
+        optional<RepositoryEntity> updated = repositoryRepository.removeStar(repositoryId);
+
+        if (updated)
+        {
+            refresh();
+        }
+
+        return updated;
     }
 
     void clearFilters()
