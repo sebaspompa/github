@@ -7,7 +7,7 @@
 #include <optional>
 
 #include "src/app/repositories/Database.hpp"
-#include "src/sort_algs/HeapSort.hpp"
+#include "src/sort_algs/MergeSort.hpp"
 
 using std::string;
 using std::vector;
@@ -116,21 +116,21 @@ private:
         switch (sortOrder)
         {
             case RepositorySort::Stars:
-                HeapSort::sortAscending(repositories, [](const RepositoryEntity& a, const RepositoryEntity& b)
+                MergeSort::sort(repositories, [](const RepositoryEntity& a, const RepositoryEntity& b)
                 {
                     return a.stars > b.stars;
                 });
                 break;
 
             case RepositorySort::Forks:
-                HeapSort::sortAscending(repositories, [](const RepositoryEntity& a, const RepositoryEntity& b)
+                MergeSort::sort(repositories, [](const RepositoryEntity& a, const RepositoryEntity& b)
                 {
                     return a.forks > b.forks;
                 });
                 break;
 
             case RepositorySort::CreationDate:
-                HeapSort::sortAscending(repositories, [this](const RepositoryEntity& a, const RepositoryEntity& b)
+                MergeSort::sort(repositories, [this](const RepositoryEntity& a, const RepositoryEntity& b)
                 {
                     return isNewerDate(a.creationDate, b.creationDate);
                 });
@@ -244,6 +244,8 @@ public:
 
     void refresh()
     {
+        searchResults.clear();
+
         if (selectedUser)
         {
             if (!searchQuery.empty())
