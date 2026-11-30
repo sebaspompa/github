@@ -6,7 +6,7 @@
 #include <algorithm>
 
 #include "src/app/repositories/Database.hpp"
-#include "src/sort_algs/HeapSort.hpp"
+#include "src/sort_algs/MergeSort.hpp"
 
 using std::string;
 using std::vector;
@@ -52,7 +52,7 @@ private:
     {
         if (ascending)
         {
-            HeapSort::sortAscending(issues, [this](const IssueData &a, const IssueData &b)
+            MergeSort::sort(issues, [this](const IssueData &a, const IssueData &b)
             {
                 return a.issue.priority < b.issue.priority;
             });
@@ -60,7 +60,7 @@ private:
             return;
         }
         
-        HeapSort::sortDescending(issues, [this](const IssueData &a, const IssueData &b)
+        MergeSort::sort(issues, [this](const IssueData &a, const IssueData &b)
         {
             return a.issue.priority > b.issue.priority;
         });
