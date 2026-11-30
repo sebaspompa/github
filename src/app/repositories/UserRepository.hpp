@@ -85,7 +85,7 @@ private:
 
             usersById.add(user.id, user);
 
-            usernameToUserId.add(user.name, user.id);
+            usernameToUserId.add(user.username, user.id);
 
             bst.insert({ user.id, user.username });
         });
