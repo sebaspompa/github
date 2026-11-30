@@ -33,7 +33,14 @@ private:
     {
         EntityGenerator generator;
 
-        MockDatabase db = generator.generate();
+        EntityGenerator::Config config;
+        config.users = 100'000;
+        config.organizations = 100;
+        config.news = 100;
+        config.records = 10'000;
+        config.commentsPerDiscussion = 100;
+
+        MockDatabase db = generator.generate(config);
 
         DatabaseExporter::saveAll(db);
     }
